@@ -1,5 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, request } from '../api'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CLASS_ORDER, classColorVar, classLabel } from '../classes'
 import { splitQueries, toCsv } from '../csv'
 import { wordDiff } from '../diff'
@@ -57,30 +56,71 @@ describe('classes', () => {
 })
 
 describe('request', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  beforeEach(() => localStorage.clear())
 
-  it('sends the client id and JSON body', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: 1 }), { status: 200 }))
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  const sessionBody = { client_id: 'client-abcdef12', token: 'signed-token' }
+
+  /** Answers the session endpoint and the actual request differently. */
+  function mockFetch(handler?: (url: string) => Response) {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (String(url).includes('/session')) return new Response(JSON.stringify(sessionBody), { status: 200 })
+      return handler ? handler(String(url)) : new Response(JSON.stringify({ ok: 1 }), { status: 200 })
+    })
     vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('signs the request with the session token', async () => {
+    const fetchMock = mockFetch()
+    const { request } = await import('../api')
     await expect(request('/x', { body: { a: 1 } })).resolves.toEqual({ ok: 1 })
-    const [url, init] = fetchMock.mock.calls[0]
-    expect(String(url)).toMatch(/\/api\/v1\/x$/)
+    // first the session, then the request itself
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/v1\/session$/)
+    const call = fetchMock.mock.calls[1]
+    const init = call[1] as RequestInit
+    expect(String(call[0])).toMatch(/\/api\/v1\/x$/)
     expect(init.method).toBe('POST')
-    expect(init.headers['X-Client-Id']).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+    expect((init.headers as Record<string, string>)['X-Client-Id']).toBe(sessionBody.client_id)
+    expect((init.headers as Record<string, string>)['X-Client-Token']).toBe(sessionBody.token)
     expect(init.body).toBe('{"a":1}')
   })
 
+  it('renews the session when the server rejects its signature', async () => {
+    let stale = true
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).includes('/session')) return new Response(JSON.stringify(sessionBody), { status: 200 })
+      if (stale) {
+        stale = false
+        return new Response('{}', { status: 200, headers: { 'X-Client-Token-Invalid': '1' } })
+      }
+      return new Response(JSON.stringify({ ok: 1 }), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { request } = await import('../api')
+    await expect(request('/x')).resolves.toEqual({ ok: 1 })
+    // session, rejected request, new session, retried request
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
   it('turns FastAPI errors into readable ApiErrors', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "Unknown example database 'x'." }), { status: 404 })))
+    const { request, ApiError } = await import('../api')
+    mockFetch(() => new Response(JSON.stringify({ detail: "Unknown example database 'x'." }), { status: 404 }))
     await expect(request('/x')).rejects.toMatchObject({ status: 404, message: "Unknown example database 'x'." })
     const validation = { detail: [{ loc: ['body', 'query'], msg: 'String should have at least 1 character' }] }
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(validation), { status: 422 })))
+    mockFetch(() => new Response(JSON.stringify(validation), { status: 422 }))
     await expect(request('/x', { body: {} })).rejects.toMatchObject({ message: 'query: String should have at least 1 character' })
+    expect(ApiError).toBeTruthy()
   })
 
   it('reports an unreachable server', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    const err = (await request('/x').catch((e: unknown) => e)) as ApiError
+    const { request, ApiError } = await import('../api')
+    const err = (await request('/x').catch((e: unknown) => e)) as InstanceType<typeof ApiError>
     expect(err).toBeInstanceOf(ApiError)
     expect(err.status).toBe(0)
     expect(err.message).toMatch(/Cannot reach/)

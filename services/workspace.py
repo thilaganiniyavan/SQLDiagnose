@@ -15,6 +15,8 @@ from typing import Any, Dict, List, Optional
 
 HISTORY_LIMIT = 500            # entries kept per client (oldest are pruned)
 MAX_RESULT_BYTES = 512 * 1024  # larger results are stored without their payload
+# Total bytes of uploaded SQLite databases a single client may keep in the workspace.
+MAX_WORKSPACE_BYTES = 500 * 1024 * 1024  # 500 MB per client by default
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS history (
@@ -62,6 +64,17 @@ class WorkspaceStore:
     def close(self):
         with self._lock:
             self._conn.close()
+
+    def client_upload_bytes(self, client_id: str) -> int:
+        """Total bytes of uploaded SQLite database files owned by this client."""
+        rows = self._query("SELECT database_file FROM saved_schemas WHERE client_id = ? AND database_file IS NOT NULL",
+                           (client_id,))
+        total = 0
+        for row in rows:
+            path = self.uploads / row["database_file"]
+            if path.exists():
+                total += path.stat().st_size
+        return total
 
     def _exec(self, sql: str, args=()) -> sqlite3.Cursor:
         with self._lock:

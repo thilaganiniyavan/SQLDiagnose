@@ -14,7 +14,7 @@ from typing import List, Optional, Sequence
 
 from analysis.analyzer import SQLAnalyzer
 from analysis.schema import DatabaseSchema
-from models.domain.entities import Diagnosis, ModelPrediction, RepairResult
+from models.domain.entities import AnalysisResult, Diagnosis, ModelPrediction, RepairResult
 from models.domain.interfaces import ISQLClassifier
 from repair.repair_engine import SQLRepairEngine
 
@@ -66,8 +66,10 @@ class DiagnosisService:
         return Diagnosis(query, "CORRECT", pred.probabilities.get("CORRECT", 1.0) if pred else 1.0,
                          "analyzer", analysis, pred, notes)
 
-    def repair(self, query: str, schema: Optional[DatabaseSchema] = None) -> RepairResult:
-        return self.repair_engine.repair(query, schema)
+    def repair(self, query: str, schema: Optional[DatabaseSchema] = None,
+               analysis: Optional[AnalysisResult] = None) -> RepairResult:
+        """Repairs a query. `analysis` may be the diagnosis already computed for `query`."""
+        return self.repair_engine.repair(query, schema, analysis)
 
     def explain(self, query: str, schema: Optional[DatabaseSchema] = None, method: str = "gxi"):
         if self.classifier is None:

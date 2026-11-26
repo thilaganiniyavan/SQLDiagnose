@@ -42,6 +42,17 @@ def test_repairs_are_verified(engine, analyzer, schema, bad, expected):
     assert _norm(res.repaired_query) == _norm(expected)
 
 
+def test_repair_with_a_precomputed_analysis_gives_the_same_result(engine, analyzer, schema):
+    """The repair can reuse the analysis of the diagnosis instead of analysing the query twice."""
+    for bad in ("SELECT nme FROM singer", "SELEC name FORM singer", "SELECT name FROM singr"):
+        analysis = analyzer.analyze(bad, schema)
+        reused = engine.repair(bad, schema, analysis)
+        plain = engine.repair(bad, schema)
+        assert reused.repaired_query == plain.repaired_query
+        assert reused.success == plain.success
+        assert [s.error_class for s in reused.steps] == [s.error_class for s in plain.steps]
+
+
 def test_ambiguous_column_gets_qualified(engine, analyzer, schema):
     res = engine.repair("SELECT name FROM singer AS s JOIN stadium AS t ON s.age = t.capacity", schema)
     assert res.success

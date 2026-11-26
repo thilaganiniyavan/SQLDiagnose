@@ -4,7 +4,6 @@
 
 import torch.optim as optim
 from transformers import get_scheduler
-from typing import Dict, Any, Tuple
 
 def configure_optimizers(model, learning_rate: float, weight_decay: float) -> optim.Optimizer:
     """

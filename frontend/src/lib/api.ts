@@ -1,4 +1,4 @@
-import { getClientId } from './clientId'
+import { getSession, renewSession, type Session } from './clientId'
 import type {
   AnalyzeResponse,
   BatchRow,
@@ -61,27 +61,35 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   for (const [k, v] of Object.entries(opts.query ?? {})) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
   }
-  const headers: Record<string, string> = { 'X-Client-Id': getClientId(), Accept: 'application/json' }
   let body: BodyInit | undefined
   if (opts.form) body = opts.form
-  else if (opts.body !== undefined) {
-    headers['Content-Type'] = 'application/json'
-    body = JSON.stringify(opts.body)
+  else if (opts.body !== undefined) body = JSON.stringify(opts.body)
+
+  const send = async (session: Session): Promise<Response> => {
+    const headers: Record<string, string> = { Accept: 'application/json' }
+    if (session.client_id) headers['X-Client-Id'] = session.client_id
+    if (session.token) headers['X-Client-Token'] = session.token
+    if (!opts.form && opts.body !== undefined) headers['Content-Type'] = 'application/json'
+    const controller = new AbortController()
+    const onAbort = () => controller.abort()
+    opts.signal?.addEventListener('abort', onAbort)
+    const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 120_000)
+    try {
+      return await fetch(url, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, signal: controller.signal })
+    } catch (e) {
+      if (opts.signal?.aborted) throw e
+      if (controller.signal.aborted) throw new ApiError(0, 'The request timed out. The server may be busy; try again.')
+      throw new ApiError(0, 'Cannot reach the SQLDiagnose server. Check that the API is running (make api).')
+    } finally {
+      clearTimeout(timer)
+      opts.signal?.removeEventListener('abort', onAbort)
+    }
   }
-  const controller = new AbortController()
-  const onAbort = () => controller.abort()
-  opts.signal?.addEventListener('abort', onAbort)
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 120_000)
-  let res: Response
-  try {
-    res = await fetch(url, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, signal: controller.signal })
-  } catch (e) {
-    if (opts.signal?.aborted) throw e
-    if (controller.signal.aborted) throw new ApiError(0, 'The request timed out. The server may be busy; try again.')
-    throw new ApiError(0, 'Cannot reach the SQLDiagnose server. Check that the API is running (make api).')
-  } finally {
-    clearTimeout(timer)
-    opts.signal?.removeEventListener('abort', onAbort)
+
+  let res = await send(await getSession())
+  if (res.headers.get('X-Client-Token-Invalid') === '1') {
+    // the server does not know this session any more (it restarted): get a new one and retry
+    res = await send(await renewSession())
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()
@@ -116,7 +124,7 @@ export const api = {
     if (access_policy) form.append('access_policy', JSON.stringify(access_policy))
     return request<BatchRow[]>('/upload', { form, query, timeoutMs: 600_000 })
   },
-  execute: (body: { query: string; db_id?: string; schema_id?: string; max_rows?: number }) =>
+  execute: (body: { query: string; db_id?: string; schema_id?: string; max_rows?: number; access_policy?: AccessPolicy }) =>
     request<ExecuteResult>('/execute', { body }),
 
   submitNl2sql: (body: { question: string; num_candidates: number } & SchemaContextBody) =>

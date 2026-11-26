@@ -10,15 +10,15 @@
 
 import difflib
 import re
-from typing import Callable, Iterable, List, Optional, Sequence, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
 from analysis.analyzer import SQLAnalyzer, _contains_aggregate, normalize_query
-from analysis.schema import NUMBER, TEXT, DatabaseSchema
-from data_pipeline.sql_text import CLAUSE_TYPES, NAME_TYPES, SQLText, Tok
+from analysis.schema import TEXT, DatabaseSchema
+from data_pipeline.sql_text import CLAUSE_TYPES, NAME_TYPES, SQLText
 from models.domain.entities import AnalysisResult, Issue, RepairResult, RepairStep
 from models.domain.labels import PRIORITY
 
@@ -123,10 +123,16 @@ class SQLRepairEngine:
         }
 
     # ------------------------------------------------------------------ public API
-    def repair(self, query: str, schema: Optional[DatabaseSchema] = None) -> RepairResult:
+    def repair(self, query: str, schema: Optional[DatabaseSchema] = None,
+               analysis: Optional[AnalysisResult] = None) -> RepairResult:
+        """Repairs a query until it passes the analyzer again.
+
+        `analysis` may be the already computed analysis of `query`; the caller then does not pay
+        for analysing the same query twice (the batch path diagnoses and repairs every query)."""
         original = query
         current = normalize_query(query)
-        analysis = self.analyzer.analyze(current, schema)
+        if analysis is None:
+            analysis = self.analyzer.analyze(current, schema)
         steps: List[RepairStep] = []
         notes: List[str] = []
         seen = {current}

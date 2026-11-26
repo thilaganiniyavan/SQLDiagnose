@@ -9,7 +9,7 @@
 
 import json
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence
 
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
@@ -41,9 +41,9 @@ class SQLErrorClassifier(ISQLClassifier):
     def from_base(cls, name_or_path: str, labels: Sequence[str] = MODEL_CLASSES, max_length: int = 256,
                   device: str = "cpu", dropout: Optional[float] = None) -> "SQLErrorClassifier":
         """A fresh classification head on top of a pretrained encoder (for training)."""
-        kwargs = dict(num_labels=len(labels),
-                      id2label={i: l for i, l in enumerate(labels)},
-                      label2id={l: i for i, l in enumerate(labels)})
+        kwargs = {"num_labels": len(labels),
+                  "id2label": dict(enumerate(labels)),
+                  "label2id": {l: i for i, l in enumerate(labels)}}
         if dropout is not None:
             kwargs.update(hidden_dropout_prob=dropout, attention_probs_dropout_prob=dropout)
         model = AutoModelForSequenceClassification.from_pretrained(name_or_path, **kwargs)

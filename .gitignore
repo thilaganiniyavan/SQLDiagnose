@@ -2,7 +2,12 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.pytest-tmp/
+pytest-of-*/
 .venv/
+*.egg-info/
+build/
+dist/
 
 # Raw benchmark data (download with: python -m data_pipeline.build_dataset --download)
 data/raw/
@@ -29,6 +34,9 @@ frontend/dist/
 frontend/test-results/
 frontend/playwright-report/
 frontend/coverage/
+
+# Large paper PDFs (tracked with Git LFS; see docs/references/README.md).
+docs/references/*.pdf
 
 # course submission material (kept outside the repo)
 docs/case_study/

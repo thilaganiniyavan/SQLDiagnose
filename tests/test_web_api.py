@@ -9,11 +9,11 @@ from fastapi.testclient import TestClient
 
 from services.executor import ExecutionError, execute_readonly
 from services.jobs import JobQueue, QueueFull
-from .conftest import MUSIC
+from .conftest import MUSIC, sign_client_id
 from .test_nl2sql import ScriptedGenerator
 
-CLIENT = {"X-Client-Id": "test-client-0001"}
-OTHER = {"X-Client-Id": "test-client-0002"}
+CLIENT = {"X-Client-Id": "test-client-0001", "X-Client-Token": sign_client_id("test-client-0001")}
+OTHER = {"X-Client-Id": "test-client-0002", "X-Client-Token": sign_client_id("test-client-0002")}
 
 
 def _make_db(path):
@@ -82,6 +82,41 @@ def test_invalid_client_id_is_rejected(client):
     assert r.status_code == 400
 
 
+# ---------------------------------------------------------------------- client sessions
+def test_session_endpoint_issues_a_usable_client_id_and_token(client):
+    session = client.get("/api/v1/session").json()
+    assert session["client_id"] and session["token"]
+    headers = {"X-Client-Id": session["client_id"], "X-Client-Token": session["token"]}
+    assert client.post("/api/v1/analyze", headers=headers,
+                       json={"query": "SELECT name FROM singr", "database_schema": MUSIC}).json()["history_id"]
+    assert client.get("/api/v1/workspace/history", headers=headers).json()["total"] == 1
+
+
+def test_a_client_id_without_its_token_cannot_reach_the_workspace(client):
+    """Knowing the id is not enough: the signed token is what proves ownership."""
+    client.post("/api/v1/analyze", headers=CLIENT, json={"query": "SELECT name FROM singr", "database_schema": MUSIC})
+    stolen = {"X-Client-Id": CLIENT["X-Client-Id"]}
+    assert client.get("/api/v1/workspace/history", headers=stolen).json()["total"] == 0
+    # the response tells the browser that its session is stale
+    r = client.get("/api/v1/workspace/history", headers=stolen)
+    assert r.headers.get("X-Client-Token-Invalid") == "1"
+    wrong_token = {"X-Client-Id": CLIENT["X-Client-Id"], "X-Client-Token": "not-the-token"}
+    assert client.get("/api/v1/workspace/history", headers=wrong_token).json()["total"] == 0
+
+
+def test_anonymous_callers_do_not_share_a_workspace(client):
+    first = client.post("/api/v1/analyze", json={"query": "SELECT name FROM singr", "database_schema": MUSIC}).json()
+    assert first["history_id"] is None                       # not recorded without a session
+    assert client.get("/api/v1/workspace/history").json()["total"] == 0
+    assert client.get("/api/v1/workspace/schemas").json() == []
+
+
+def test_workspace_is_isolated_between_signed_clients(client):
+    client.post("/api/v1/analyze", headers=CLIENT, json={"query": "SELECT name FROM singr", "database_schema": MUSIC})
+    assert client.get("/api/v1/workspace/history", headers=CLIENT).json()["total"] == 1
+    assert client.get("/api/v1/workspace/history", headers=OTHER).json()["total"] == 0
+
+
 def test_history_filter_search_delete_and_clear(client):
     for q in ("SELECT name FROM singr", "SELECT nme FROM singer", "SELECT name FROM singer"):
         client.post("/api/v1/analyze", headers=CLIENT, json={"query": q, "database_schema": MUSIC})
@@ -107,12 +142,52 @@ def test_upload_applies_access_policy(client):
     assert bad.status_code == 422
 
 
+def test_upload_refuses_more_rows_than_the_batch_limit(client):
+    limit = client.app.state.ctx.max_batch
+    csv = "query\n" + "".join("SELECT name FROM singer\n" for _ in range(limit + 1))
+    r = client.post("/api/v1/upload?db_id=concert_singer", files={"file": ("q.csv", csv, "text/csv")})
+    assert r.status_code == 413 and "queries per upload" in r.json()["detail"]
+
+
+def test_upload_refuses_a_file_over_the_size_limit(app_env):
+    """The upload is read in chunks and stopped at the limit, not buffered completely first."""
+    client, tmp_path = app_env
+    client.app.state.ctx.max_upload_mb = 1
+    payload = b"query\n" + b"SELECT name FROM singer\n" * 300_000        # ~8 MB
+    r = client.post("/api/v1/upload?db_id=concert_singer", files={"file": ("q.csv", payload, "text/csv")})
+    assert r.status_code == 413 and "larger than 1 MB" in r.json()["detail"]
+
+
+def test_parse_sqlite_uses_the_configured_limit(app_env):
+    client, tmp_path = app_env
+    client.app.state.ctx.max_upload_mb = 1
+    db = tmp_path / "big.sqlite"
+    _make_db(db)
+    payload = db.read_bytes() + b"\0" * (2 * 1024 * 1024)               # over the limit
+    r = client.post("/api/v1/schemas/parse-sqlite", files={"file": ("db.sqlite", payload, "application/octet-stream")})
+    assert r.status_code == 413
+
+
 def test_batch_is_recorded(client):
     rows = client.post("/api/v1/batch", headers=CLIENT, json={
         "queries": ["SELECT name FROM singer", "SELEC name FROM singer"], "database_schema": MUSIC, "repair": True}).json()
     assert len(rows) == 2
     item = client.get("/api/v1/workspace/history?kind=batch", headers=CLIENT).json()["items"][0]
     assert item["summary"] == {"total": 2, "errors": 1, "repaired": 1}
+
+
+def test_batch_keeps_the_order_of_the_queries_while_repairing(client):
+    queries = ["SELEC name FROM singer", "SELECT name FROM singer", "SELECT nme FROM singer",
+               "SELECT cnt(*) FROM singer", "SELECT name FROM singr"]
+    rows = client.post("/api/v1/batch", headers=CLIENT, json={
+        "queries": queries, "database_schema": MUSIC, "repair": True}).json()
+    assert [r["query"] for r in rows] == queries
+    assert [r["error_class"] for r in rows] == ["SYNTAX_ERROR", "CORRECT", "UNKNOWN_COLUMN",
+                                                "SEMANTIC_ERROR", "UNKNOWN_TABLE"]
+    assert rows[0]["repair_success"] and rows[0]["repaired_query"] == "SELECT name FROM singer"
+    assert rows[2]["repair_success"] and rows[2]["repaired_query"] == "SELECT name FROM singer"
+    assert rows[3]["repair_success"] and "count(*)" in rows[3]["repaired_query"].lower()
+    assert rows[4]["repair_success"] and rows[4]["repaired_query"] == "SELECT name FROM singer"
 
 
 # ---------------------------------------------------------------------- saved schemas
@@ -261,6 +336,76 @@ def test_job_queue_limits_and_cancel():
             break
         time.sleep(0.01)
     assert first.status == "done" and failing.status == "error" and "division" in failing.error
+
+
+def test_a_running_job_can_be_cancelled():
+    """Cancelling a running job sets the flag; the job ends as cancelled when it returns."""
+    q = JobQueue()
+    import threading
+    started = threading.Event()
+    release = threading.Event()
+
+    def work(job):
+        started.set()
+        release.wait(5)
+        return "done"
+
+    job = q.submit("t", work)
+    assert started.wait(2)
+    assert q.cancel(job.id)
+    assert job.cancel_requested
+    release.set()
+    for _ in range(200):
+        if job.finished:
+            break
+        time.sleep(0.01)
+    assert job.status == "cancelled"
+
+
+def test_a_queued_job_past_its_deadline_is_cancelled_by_the_sweep():
+    q = JobQueue()
+    import threading
+    gate = threading.Event()
+    running = q.submit("t", lambda job: gate.wait(5))
+    for _ in range(100):
+        if running.status == "running":
+            break
+        time.sleep(0.01)
+    waiting = q.submit("t", lambda job: 1, deadline_s=0.01)
+    time.sleep(0.05)
+    q._sweep()
+    assert waiting.status == "cancelled"
+    assert "timed out" in (waiting.error or "")
+    assert q.describe(waiting)["deadline_at"] is not None
+    gate.set()
+
+
+def test_a_running_job_past_its_deadline_is_reported_as_timed_out():
+    q = JobQueue()
+    import threading
+    release = threading.Event()
+
+    def work(job):
+        release.wait(5)
+        return "late"
+
+    job = q.submit("t", work, deadline_s=0.01)
+    for _ in range(100):
+        if job.status == "running":
+            break
+        time.sleep(0.01)
+    time.sleep(0.05)
+    q._sweep()
+    assert job.status == "error"
+    assert "timed out" in (job.error or "")
+    assert job.cancel_requested
+    release.set()
+    # the late result must not overwrite the timeout verdict
+    for _ in range(200):
+        if job.finished:
+            break
+        time.sleep(0.01)
+    assert job.status == "error" and job.result is None
 
 
 # ---------------------------------------------------------------------- results, health and the SPA

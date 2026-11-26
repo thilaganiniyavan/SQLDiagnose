@@ -91,7 +91,7 @@ def _quote_like(tok: Tok, sql: str, value: str) -> str:
 
 # ---------------------------------------------------------------------- mutations: SYNTAX_ERROR
 def syn_drop_comma(st: SQLText, schema, rng, m) -> MutationResult:
-    commas = [t for t in st.of_type("COMMA")]
+    commas = list(st.of_type("COMMA"))
     if not commas:
         return None
     t = rng.choice(commas)
@@ -254,7 +254,7 @@ def col_rename(st: SQLText, schema, rng, m) -> MutationResult:
 def _comparisons(st: SQLText, schema) -> List[Tuple[Tok, Tok, str, str]]:
     """(column token, value token, resolved table, column type) for `col <op> literal` patterns."""
     out = []
-    for q, col, table in st.column_refs(schema):
+    for _q, col, table in st.column_refs(schema):
         op = st.next(col)
         if op is None or op.type not in COMPARISON_TYPES:
             continue
@@ -347,7 +347,7 @@ def amb_unqualify(st: SQLText, schema, rng, m) -> MutationResult:
         return None
     tables = [schema.table(t.text) for t, _ in refs]
     options = []
-    for q, col, table in st.column_refs(schema):
+    for q, col, _table in st.column_refs(schema):
         if q is None:
             continue
         owners = [t for t in tables if t.column(col.text)]
@@ -402,7 +402,7 @@ def sem_null_compare(st: SQLText, schema, rng, m) -> MutationResult:
             options.append(([(t.start, n.end, rng.choice(["!=", "<>"]))], "Wrote '!= NULL' instead of IS NOT NULL"))
         elif n is not None and n.type == "NULL":
             options.append(([st.replace_token(t, "=")], "Wrote '= NULL' instead of IS NULL"))
-    for col, val, table, ctype in _comparisons(st, schema):
+    for col, val, _table, _ctype in _comparisons(st, schema):
         op = st.next(col)
         if op.type in ("EQ", "NEQ") and val.type in ("NUMBER", "STRING", "IDENTIFIER"):
             options.append(([st.replace_token(val, "NULL")], f"Compared '{col.text}' with NULL using {op.text}"))
@@ -413,7 +413,7 @@ def sem_null_compare(st: SQLText, schema, rng, m) -> MutationResult:
 
 
 def sem_having_to_where(st: SQLText, schema, rng, m) -> MutationResult:
-    havings = [t for t in st.of_type("HAVING")]
+    havings = list(st.of_type("HAVING"))
     if not havings:
         return None
     h = rng.choice(havings)
@@ -509,7 +509,7 @@ def sem_drop_join_condition(st: SQLText, schema, rng, m) -> MutationResult:
 
 
 def sem_order_position(st: SQLText, schema, rng, m) -> MutationResult:
-    orders = [t for t in st.of_type("ORDER_BY")]
+    orders = list(st.of_type("ORDER_BY"))
     if not orders:
         return None
     o = rng.choice(orders)

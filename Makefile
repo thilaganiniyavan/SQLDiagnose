@@ -22,7 +22,7 @@ help:
 
 setup:
 	[ -d .venv ] || python3 -m venv .venv
-	.venv/bin/python -m pip install -r requirements.txt
+	.venv/bin/python -m pip install -r requirements.txt -c constraints.txt
 	$(MAKE) frontend
 
 frontend:
@@ -58,6 +58,9 @@ test: test-api test-web
 
 test-api:
 	$(PY) -m pytest -q
+
+test-integration:
+	$(PY) -m pytest tests/test_integration.py -q -m "not e2e"
 
 test-web:
 	$(NPM) test

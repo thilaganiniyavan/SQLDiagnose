@@ -1,0 +1,112 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sqldiagnose"
+version = "2.1.0"
+description = "Diagnose, explain and repair SQL errors with a verified analyzer, a repair engine and optional language models."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "SQLDiagnose contributors" }]
+keywords = ["sql", "diagnostics", "repair", "nlp2sql", "fastapi"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    # core analysis and repair
+    "sqlglot>=25.0,<31",
+    "pyyaml>=6.0,<7",
+    # service
+    "fastapi>=0.110,<1",
+    "uvicorn>=0.27,<1",
+    "pydantic>=2.5,<3",
+    "python-multipart>=0.0.9",
+    "httpx>=0.27,<1",
+]
+
+[project.optional-dependencies]
+# the optional classifier and NL2SQL generator (large downloads, CPU-friendly defaults)
+ml = [
+    "torch>=2.2,<3",
+    "transformers>=4.44,<5",
+    "sentencepiece>=0.2",
+    "scikit-learn>=1.3,<2",
+    "scipy>=1.10,<2",
+    "numpy>=1.24,<3",
+    "pandas>=2.0,<3",
+    "pyarrow>=14",
+]
+# figures for evaluation/reports
+reports = ["matplotlib>=3.7,<4"]
+dev = [
+    "pytest>=8.0,<10",
+    "ruff>=0.6,<1",
+    "mypy>=1.11,<2",
+]
+
+[project.scripts]
+sqldiagnose = "cli:main"
+
+[project.urls]
+Homepage = "https://github.com/thilaganiniyavan/SQLDiagnose"
+Issues = "https://github.com/thilaganiniyavan/SQLDiagnose/issues"
+
+[tool.setuptools]
+py-modules = ["cli"]
+
+[tool.setuptools.packages.find]
+include = ["analysis*", "data_pipeline*", "deployment*", "evaluation*", "models*", "repair*", "services*", "training*"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+# keep the collector away from virtualenvs, build output and stray temporary directories
+norecursedirs = [
+    ".*",
+    "build",
+    "dist",
+    "frontend",
+    "models/checkpoints",
+    "node_modules",
+    "pytest-of-*",
+    "reports",
+    "venv",
+]
+filterwarnings = ["ignore::DeprecationWarning:starlette.*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+exclude = [".venv", "frontend", "models/checkpoints", "notebooks", "reports"]
+
+[tool.ruff.lint]
+# The rules that catch real defects (undefined names, unused code, suspicious patterns).
+# The stylistic modernisation rules (UP: dict[str, int] instead of Dict[str, int]) are not
+# enforced, so the diff stays readable.
+select = ["E4", "E7", "E9", "F", "B", "C4"]
+ignore = [
+    "E501",    # long lines are reported by the formatter, not the linter
+    "E741",    # `l` is used as a loop variable in a few comprehensions
+    "B008",    # FastAPI depends on calls in defaults
+    "B905",    # zip(strict=...) is not available on Python 3.9
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+warn_unused_ignores = false
+files = ["analysis", "data_pipeline", "deployment", "models", "repair", "services", "training", "evaluation", "cli.py"]
+exclude = "(^|/)(tests|\\.venv|frontend)/"

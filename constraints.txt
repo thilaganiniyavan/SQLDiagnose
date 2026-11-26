@@ -1,0 +1,23 @@
+# Tested dependency baseline for the SQLDiagnose test suite.
+# Versions below are the exact ones installed in the verified development environment
+# (172 tests passing). `requirements-test.txt` applies this file automatically via `-c`.
+#
+# Update deliberately: after upgrading, run the full test suite, then re-pin from
+# `pip freeze` for the packages you changed.
+sqlglot==30.33.0
+PyYAML==6.0.3
+fastapi==0.163.2
+pydantic==2.14.3
+python-multipart==0.0.34
+httpx==0.28.1
+uvicorn==0.54.0
+pytest==9.2.0
+
+# ML / data dependencies are NOT pinned here: they are optional for the test suite
+# (the API runs with the deterministic analyzer when torch is absent) and wheel
+# availability varies by platform and Python version. After a successful full install
+# of requirements.txt, capture the working versions with `pip freeze` and pin them
+# here, e.g.:
+#   torch==2.x.y
+#   transformers==4.x.y
+#   numpy==1.26.4

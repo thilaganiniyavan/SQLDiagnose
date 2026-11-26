@@ -290,8 +290,8 @@ def write_report(res: Dict, out_dir: Path) -> None:
         L += [f"### Per-class results — {main}", "", "| Class | Precision | Recall | F1 | Support |", "|---|---|---|---|---|"]
         for c, v in m["per_class"].items():
             L.append(f"| {c} | {pct(v['precision'])} | {pct(v['recall'])} | {pct(v['f1'])} | {v['support']} |")
-        L += ["", f"![confusion matrix](figures/confusion_matrix.png)", "", "![per-class F1](figures/per_class_f1.png)", "",
-              f"![reliability](figures/reliability.png)", ""]
+        L += ["", "![confusion matrix](figures/confusion_matrix.png)", "", "![per-class F1](figures/per_class_f1.png)", "",
+              "![reliability](figures/reliability.png)", ""]
         if res.get("latency"):
             lat = res["latency"]
             L.append(f"Single-query CPU latency of the classifier: mean {lat['mean_ms']:.0f} ms, p95 {lat['p95_ms']:.0f} ms. "
@@ -314,7 +314,7 @@ def write_report(res: Dict, out_dir: Path) -> None:
             L.append(f"| {c} | {n} |")
         L += ["", "Examples of flagged gold queries (these are genuine problems: non-portable GROUP BY usage, "
                   "type mismatches under the declared column types, missing join conditions):", ""]
-        for c, exs in audit["examples"].items():
+        for _c, exs in audit["examples"].items():
             for e in exs[:2]:
                 L.append(f"- `{e['sql']}` — {e['issue']}")
         L.append("")

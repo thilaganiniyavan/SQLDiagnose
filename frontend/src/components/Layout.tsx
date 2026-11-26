@@ -52,9 +52,24 @@ function ThemeSwitch() {
     { v: 'system', icon: <Monitor className="size-3.5" />, label: 'System theme' },
     { v: 'dark', icon: <Moon className="size-3.5" />, label: 'Dark theme' },
   ]
+  const [focusedIndex, setFocusedIndex] = useState(opts.findIndex((o) => o.v === pref))
+
+  const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      setFocusedIndex((i) => (i + 1) % opts.length)
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setFocusedIndex((i) => (i - 1 + opts.length) % opts.length)
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      setPref(opts[index].v)
+    }
+  }
+
   return (
     <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-lg border border-line bg-surface-2 p-0.5">
-      {opts.map((o) => (
+      {opts.map((o, i) => (
         <button
           key={o.v}
           type="button"
@@ -63,7 +78,10 @@ function ThemeSwitch() {
           aria-label={o.label}
           title={o.label}
           onClick={() => setPref(o.v)}
-          className={cx('inline-flex size-7 items-center justify-center rounded-md', pref === o.v ? 'bg-surface text-ink shadow-card' : 'text-ink-muted hover:text-ink')}
+          onKeyDown={(e) => handleKeyDown(e, i)}
+          tabIndex={focusedIndex === i ? 0 : -1}
+          autoFocus={focusedIndex === i}
+          className={cx('inline-flex size-7 items-center justify-center rounded-md', pref === o.v ? 'bg-surface text-ink shadow-card' : 'text-ink-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-accent', i === focusedIndex ? 'ring-2 ring-accent' : '')}
         >
           {o.icon}
         </button>

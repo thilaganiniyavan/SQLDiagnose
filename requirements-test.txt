@@ -1,4 +1,6 @@
 # Minimal dependencies for the test suite (no PyTorch / transformers needed).
+# Constraints keep CI reproducible: see constraints.txt.
+-c constraints.txt
 sqlglot>=25.0
 pyyaml>=6.0
 fastapi>=0.110

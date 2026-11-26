@@ -134,6 +134,13 @@ export default function AnalysisView({ result, onUseQuery }: Props) {
               </div>
             )}
             {!repair.success && <Callout tone="warning" title="Why it could not be fully fixed">{repair.explanation}</Callout>}
+            {repair.success && (
+              <Callout tone="info" title="What “verified” means here">
+                A verified fix means the repaired query passes <strong>this analyzer</strong> again. It is not proof that the
+                query means what you intend, that it is safe to run on production data, or that it works with other SQL
+                engines. Review the changed SQL and test it before executing on real data.
+              </Callout>
+            )}
           </div>
         </Card>
       )}

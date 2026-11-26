@@ -3,7 +3,7 @@
 # "query || schema" input the transformer sees.
 
 import time
-from typing import Dict, List, Sequence
+from typing import Sequence
 
 import numpy as np
 from scipy.sparse import hstack

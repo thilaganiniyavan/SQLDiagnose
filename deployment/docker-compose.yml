@@ -12,6 +12,28 @@ services:
       # data of the example databases (make data), so queries can be run on them; empty if not downloaded
       - ../data/raw/spider_data/database:/app/data/raw/spider_data/database:ro
     restart: unless-stopped
+
+  # Real SQL engines for dialect-specific integration testing (make test-integration).
+  # Started separately: docker compose -f deployment/docker-compose.yml up postgres mysql
+  postgres:
+    image: postgres:16
+    ports: ["5432:5432"]
+    environment:
+      POSTGRES_DB: sqldiagnose_test
+      POSTGRES_USER: pguser
+      POSTGRES_PASSWORD: pgpass
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.0
+    ports: ["3306:3306"]
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: sqldiagnose_test
+      MYSQL_USER: mysqluser
+      MYSQL_PASSWORD: mysqlpass
+    restart: unless-stopped
+
 volumes:
   workspace:
   hf-cache:

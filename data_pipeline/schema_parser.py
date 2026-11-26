@@ -86,13 +86,13 @@ def _information_schema(cursor, schema_filter: str) -> Dict[str, Any]:
     return schema
 
 
-def parse_postgresql(conn_string: str) -> Dict[str, Any]:
+def parse_postgresql(conn_string: str, connect_timeout: float = 10.0) -> Dict[str, Any]:
     """conn_string: libpq format, e.g. 'dbname=shop user=postgres password=... host=localhost'."""
     try:
         import psycopg2
     except ImportError as e:
         raise RuntimeError("PostgreSQL support needs `pip install psycopg2-binary`.") from e
-    conn = psycopg2.connect(conn_string)
+    conn = psycopg2.connect(conn_string, connect_timeout=connect_timeout)
     try:
         cur = conn.cursor()
         schema = _information_schema(cur, "'public'")
@@ -119,13 +119,13 @@ def parse_postgresql(conn_string: str) -> Dict[str, Any]:
         conn.close()
 
 
-def parse_mysql(params: Dict[str, Any]) -> Dict[str, Any]:
+def parse_mysql(params: Dict[str, Any], connect_timeout: float = 10.0) -> Dict[str, Any]:
     """params: keyword arguments for pymysql.connect (host, user, password, database, port)."""
     try:
         import pymysql
     except ImportError as e:
         raise RuntimeError("MySQL support needs `pip install pymysql`.") from e
-    conn = pymysql.connect(**params)
+    conn = pymysql.connect(connect_timeout=connect_timeout, **params)
     try:
         cur = conn.cursor()
         schema = _information_schema(cur, "DATABASE()")
