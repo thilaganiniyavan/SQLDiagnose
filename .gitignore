@@ -45,3 +45,8 @@ declaration_of_publication.docx
 cb.sc.*.pdf
 frontend/.pw-browsers/
 frontend/.npm-cache/
+
+# Research paper and submission material stay local (see docs/PROJECT_STATUS_AND_ROADMAP.md).
+reports/research_paper.md
+reports/research_paper.html
+reports/research_paper.pdf
