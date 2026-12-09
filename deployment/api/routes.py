@@ -576,6 +576,16 @@ def batch_async(request: Request, body: BatchRequest) -> Dict[str, str]:
         finally:
             _prune_batch_progress(ctx)
 
+    # Register the batch before the worker starts so a client that polls immediately
+    # receives progress instead of 404.
+    with ctx._batch_lock:
+        ctx.batch_progress[batch_id] = {
+            "total": len(queries),
+            "done": 0,
+            "status": "running",
+            "owner": owner,
+            "created_at": time.time(),
+        }
     threading.Thread(target=run, daemon=True).start()
     return {"batch_id": batch_id}
 
