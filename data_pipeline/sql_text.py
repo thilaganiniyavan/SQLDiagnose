@@ -13,8 +13,19 @@ from analysis.schema import DatabaseSchema
 
 _DIALECT = SQLite()
 
-CLAUSE_TYPES = {"SELECT", "FROM", "WHERE", "GROUP_BY", "HAVING", "ORDER_BY", "LIMIT",
-                "UNION", "INTERSECT", "EXCEPT", "SEMICOLON"}
+CLAUSE_TYPES = {
+    "SELECT",
+    "FROM",
+    "WHERE",
+    "GROUP_BY",
+    "HAVING",
+    "ORDER_BY",
+    "LIMIT",
+    "UNION",
+    "INTERSECT",
+    "EXCEPT",
+    "SEMICOLON",
+}
 JOIN_TYPES = {"JOIN", "LEFT", "RIGHT", "INNER", "OUTER", "CROSS", "NATURAL", "FULL"}
 COMPARISON_TYPES = {"EQ", "NEQ", "GT", "GTE", "LT", "LTE"}
 NAME_TYPES = {"VAR", "IDENTIFIER"}
@@ -25,9 +36,9 @@ AGGREGATES = {"count", "sum", "avg", "min", "max"}
 class Tok:
     type: str
     text: str
-    start: int          # inclusive
-    end: int            # exclusive
-    depth: int          # parenthesis depth before this token
+    start: int  # inclusive
+    end: int  # exclusive
+    depth: int  # parenthesis depth before this token
     index: int
 
     @property
@@ -35,7 +46,7 @@ class Tok:
         return self.text.lower()
 
 
-Edit = Tuple[int, int, str]   # (start, end, replacement)
+Edit = Tuple[int, int, str]  # (start, end, replacement)
 
 
 class SQLText:
@@ -79,8 +90,12 @@ class SQLText:
             while end < len(self.sql) and self.sql[end] == " ":
                 end += 1
             return (start, end, "")
-        if left not in ("", " ") and right not in ("", " ") and (left.isalnum() or left in "_\"'`") \
-                and (right.isalnum() or right in "_\"'`"):
+        if (
+            left not in ("", " ")
+            and right not in ("", " ")
+            and (left.isalnum() or left in "_\"'`")
+            and (right.isalnum() or right in "_\"'`")
+        ):
             return (start, end, " ")
         return (start, end, "")
 
@@ -113,7 +128,7 @@ class SQLText:
     def clause_end(self, tok: Tok, stop_types=CLAUSE_TYPES) -> Tok:
         """Last token of the clause that starts at `tok` (same depth, until the next clause keyword)."""
         last = tok
-        for t in self.tokens[tok.index + 1:]:
+        for t in self.tokens[tok.index + 1 :]:
             if t.depth < tok.depth or (t.depth == tok.depth and t.type in stop_types):
                 break
             last = t
@@ -142,7 +157,7 @@ class SQLText:
         return refs
 
     def _in_from_list(self, tok: Tok) -> bool:
-        for t in reversed(self.tokens[:tok.index]):
+        for t in reversed(self.tokens[: tok.index]):
             if t.depth != tok.depth:
                 continue
             if t.type == "FROM":
@@ -176,7 +191,7 @@ class SQLText:
                 continue
             n = self.next(t)
             if n is not None and n.type == "DOT":
-                continue                                     # this is a qualifier
+                continue  # this is a qualifier
             qualifier = p if (p is not None and p.type == "DOT") else None
             qual_tok = self.prev(qualifier) if qualifier is not None else None
             if qual_tok is not None:
@@ -199,7 +214,11 @@ class SQLText:
         for t in self.tokens:
             if t.type == "STRING":
                 out.append(t)
-            elif (t.type == "IDENTIFIER" and self.sql[t.start] == '"'
-                  and t.lower not in cols and not schema.has_table(t.text)):
+            elif (
+                t.type == "IDENTIFIER"
+                and self.sql[t.start] == '"'
+                and t.lower not in cols
+                and not schema.has_table(t.text)
+            ):
                 out.append(t)
         return out

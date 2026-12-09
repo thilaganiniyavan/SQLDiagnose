@@ -44,7 +44,10 @@ CASES = [
     ("SELECT country, name FROM singer GROUP BY country", "SEMANTIC_ERROR"),
     ("SELECT name FROM singer ORDER BY 3", "SEMANTIC_ERROR"),
     ("SELECT name FROM singer UNION SELECT concert_name, year FROM concert", "SEMANTIC_ERROR"),
-    ("SELECT name FROM singer WHERE singer_id IN (SELECT singer_id, concert_id FROM singer_in_concert)", "SEMANTIC_ERROR"),
+    (
+        "SELECT name FROM singer WHERE singer_id IN (SELECT singer_id, concert_id FROM singer_in_concert)",
+        "SEMANTIC_ERROR",
+    ),
     ("SELECT cnt(*) FROM singer", "SEMANTIC_ERROR"),
     ("SELECT name FROM singer AS s JOIN concert AS c", "SEMANTIC_ERROR"),
     ("SELECT name FROM singer WHERE age = age", "SEMANTIC_ERROR"),
@@ -81,8 +84,10 @@ def test_without_schema_checks_grammar_and_semantics(analyzer):
     assert res.schema_checked is False
 
 
-@pytest.mark.parametrize("sql", ["", "   ", ";", "ATTACH DATABASE '/tmp/x.db' AS x", "PRAGMA table_info(singer)",
-                                 "SELECT 1; DROP TABLE singer"])
+@pytest.mark.parametrize(
+    "sql",
+    ["", "   ", ";", "ATTACH DATABASE '/tmp/x.db' AS x", "PRAGMA table_info(singer)", "SELECT 1; DROP TABLE singer"],
+)
 def test_rejects_non_queries(analyzer, schema, sql):
     assert analyzer.analyze(sql, schema).error_class == "SYNTAX_ERROR"
 

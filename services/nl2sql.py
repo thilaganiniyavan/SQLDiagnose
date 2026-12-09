@@ -25,8 +25,13 @@ class NL2SQLService:
         self.diagnosis = diagnosis
         self.num_candidates = num_candidates
 
-    def run(self, question: str, schema: DatabaseSchema, num_candidates: Optional[int] = None,
-            should_stop: Optional[Callable[[], bool]] = None) -> Dict[str, Any]:
+    def run(
+        self,
+        question: str,
+        schema: DatabaseSchema,
+        num_candidates: Optional[int] = None,
+        should_stop: Optional[Callable[[], bool]] = None,
+    ) -> Dict[str, Any]:
         k = num_candidates or self.num_candidates
         stop = should_stop or (lambda: False)
         gen = self.generator.generate(question, schema, 1)
@@ -39,7 +44,7 @@ class NL2SQLService:
             more = self.generator.generate(question, schema, k)
             elapsed += more["inference_time_ms"]
             known = {c["sql"].lower() for c in pool}
-            pool += [c for c in more["candidates"] if c["sql"].lower() not in known][:k - len(pool)]
+            pool += [c for c in more["candidates"] if c["sql"].lower() not in known][: k - len(pool)]
             checked, analyses = self._check(pool, schema)
 
         chosen = next((c for c in checked if c["error_class"] == "CORRECT"), None)
@@ -78,6 +83,12 @@ class NL2SQLService:
         for rank, cand in enumerate(candidates):
             analysis = self.diagnosis.analyzer.analyze(cand["sql"], schema)
             analyses.append(analysis)
-            out.append({**cand, "rank": rank + 1, "error_class": analysis.error_class,
-                        "issues": [i.message for i in analysis.issues]})
+            out.append(
+                {
+                    **cand,
+                    "rank": rank + 1,
+                    "error_class": analysis.error_class,
+                    "issues": [i.message for i in analysis.issues],
+                }
+            )
         return out, analyses

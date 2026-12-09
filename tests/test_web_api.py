@@ -30,6 +30,7 @@ def _make_db(path):
 @pytest.fixture()
 def app_env(tmp_path):
     from deployment.api.main import create_app, load_config
+
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<!doctype html><title>SQLDiagnose</title><div id=root></div>")
@@ -40,8 +41,13 @@ def app_env(tmp_path):
 
     cfg = load_config()
     api = cfg["api"]
-    api.update(generator="", load_generator_on_startup=False, workspace_dir=str(tmp_path / "ws"),
-               frontend_dist=str(dist), example_db_dir=str(examples))
+    api.update(
+        generator="",
+        load_generator_on_startup=False,
+        workspace_dir=str(tmp_path / "ws"),
+        frontend_dist=str(dist),
+        example_db_dir=str(examples),
+    )
     app = create_app(cfg, load_models=False)
     with TestClient(app) as c:
         yield c, tmp_path
@@ -54,8 +60,9 @@ def client(app_env):
 
 # ---------------------------------------------------------------------- analyze
 def test_analyze_diagnoses_repairs_and_records_history(client):
-    r = client.post("/api/v1/analyze", headers=CLIENT,
-                    json={"query": "SELECT name FROM singr", "database_schema": MUSIC})
+    r = client.post(
+        "/api/v1/analyze", headers=CLIENT, json={"query": "SELECT name FROM singr", "database_schema": MUSIC}
+    )
     body = r.json()
     assert r.status_code == 200
     assert body["diagnosis"]["error_class"] == "UNKNOWN_TABLE"
@@ -87,8 +94,9 @@ def test_session_endpoint_issues_a_usable_client_id_and_token(client):
     session = client.get("/api/v1/session").json()
     assert session["client_id"] and session["token"]
     headers = {"X-Client-Id": session["client_id"], "X-Client-Token": session["token"]}
-    assert client.post("/api/v1/analyze", headers=headers,
-                       json={"query": "SELECT name FROM singr", "database_schema": MUSIC}).json()["history_id"]
+    assert client.post(
+        "/api/v1/analyze", headers=headers, json={"query": "SELECT name FROM singr", "database_schema": MUSIC}
+    ).json()["history_id"]
     assert client.get("/api/v1/workspace/history", headers=headers).json()["total"] == 1
 
 
@@ -106,7 +114,7 @@ def test_a_client_id_without_its_token_cannot_reach_the_workspace(client):
 
 def test_anonymous_callers_do_not_share_a_workspace(client):
     first = client.post("/api/v1/analyze", json={"query": "SELECT name FROM singr", "database_schema": MUSIC}).json()
-    assert first["history_id"] is None                       # not recorded without a session
+    assert first["history_id"] is None  # not recorded without a session
     assert client.get("/api/v1/workspace/history").json()["total"] == 0
     assert client.get("/api/v1/workspace/schemas").json() == []
 
@@ -126,7 +134,7 @@ def test_history_filter_search_delete_and_clear(client):
     assert client.get("/api/v1/workspace/history?kind=nl2sql", headers=CLIENT).json()["total"] == 0
     items = client.get("/api/v1/workspace/history?limit=2", headers=CLIENT).json()
     assert items["total"] == 3 and len(items["items"]) == 2
-    assert items["items"][0]["title"] == "SELECT name FROM singer"          # newest first
+    assert items["items"][0]["title"] == "SELECT name FROM singer"  # newest first
     assert client.delete(f"/api/v1/workspace/history/{items['items'][0]['id']}", headers=CLIENT).status_code == 204
     assert client.delete(f"/api/v1/workspace/history/{items['items'][0]['id']}", headers=CLIENT).status_code == 404
     assert client.delete("/api/v1/workspace/history", headers=CLIENT).json() == {"deleted": 2}
@@ -134,9 +142,11 @@ def test_history_filter_search_delete_and_clear(client):
 
 def test_upload_applies_access_policy(client):
     csv = "query\nSELECT Name FROM stadium\nSELECT Name FROM singer\n"
-    rows = client.post("/api/v1/upload?db_id=concert_singer&repair=false",
-                       data={"access_policy": '{"restricted_tables": ["stadium"]}'},
-                       files={"file": ("q.csv", csv, "text/csv")}).json()
+    rows = client.post(
+        "/api/v1/upload?db_id=concert_singer&repair=false",
+        data={"access_policy": '{"restricted_tables": ["stadium"]}'},
+        files={"file": ("q.csv", csv, "text/csv")},
+    ).json()
     assert [r["error_class"] for r in rows] == ["PERMISSION_DENIED", "CORRECT"]
     bad = client.post("/api/v1/upload", data={"access_policy": "{"}, files={"file": ("q.csv", csv, "text/csv")})
     assert bad.status_code == 422
@@ -153,7 +163,7 @@ def test_upload_refuses_a_file_over_the_size_limit(app_env):
     """The upload is read in chunks and stopped at the limit, not buffered completely first."""
     client, tmp_path = app_env
     client.app.state.ctx.max_upload_mb = 1
-    payload = b"query\n" + b"SELECT name FROM singer\n" * 300_000        # ~8 MB
+    payload = b"query\n" + b"SELECT name FROM singer\n" * 300_000  # ~8 MB
     r = client.post("/api/v1/upload?db_id=concert_singer", files={"file": ("q.csv", payload, "text/csv")})
     assert r.status_code == 413 and "larger than 1 MB" in r.json()["detail"]
 
@@ -163,27 +173,45 @@ def test_parse_sqlite_uses_the_configured_limit(app_env):
     client.app.state.ctx.max_upload_mb = 1
     db = tmp_path / "big.sqlite"
     _make_db(db)
-    payload = db.read_bytes() + b"\0" * (2 * 1024 * 1024)               # over the limit
+    payload = db.read_bytes() + b"\0" * (2 * 1024 * 1024)  # over the limit
     r = client.post("/api/v1/schemas/parse-sqlite", files={"file": ("db.sqlite", payload, "application/octet-stream")})
     assert r.status_code == 413
 
 
 def test_batch_is_recorded(client):
-    rows = client.post("/api/v1/batch", headers=CLIENT, json={
-        "queries": ["SELECT name FROM singer", "SELEC name FROM singer"], "database_schema": MUSIC, "repair": True}).json()
+    rows = client.post(
+        "/api/v1/batch",
+        headers=CLIENT,
+        json={
+            "queries": ["SELECT name FROM singer", "SELEC name FROM singer"],
+            "database_schema": MUSIC,
+            "repair": True,
+        },
+    ).json()
     assert len(rows) == 2
     item = client.get("/api/v1/workspace/history?kind=batch", headers=CLIENT).json()["items"][0]
     assert item["summary"] == {"total": 2, "errors": 1, "repaired": 1}
 
 
 def test_batch_keeps_the_order_of_the_queries_while_repairing(client):
-    queries = ["SELEC name FROM singer", "SELECT name FROM singer", "SELECT nme FROM singer",
-               "SELECT cnt(*) FROM singer", "SELECT name FROM singr"]
-    rows = client.post("/api/v1/batch", headers=CLIENT, json={
-        "queries": queries, "database_schema": MUSIC, "repair": True}).json()
+    queries = [
+        "SELEC name FROM singer",
+        "SELECT name FROM singer",
+        "SELECT nme FROM singer",
+        "SELECT cnt(*) FROM singer",
+        "SELECT name FROM singr",
+    ]
+    rows = client.post(
+        "/api/v1/batch", headers=CLIENT, json={"queries": queries, "database_schema": MUSIC, "repair": True}
+    ).json()
     assert [r["query"] for r in rows] == queries
-    assert [r["error_class"] for r in rows] == ["SYNTAX_ERROR", "CORRECT", "UNKNOWN_COLUMN",
-                                                "SEMANTIC_ERROR", "UNKNOWN_TABLE"]
+    assert [r["error_class"] for r in rows] == [
+        "SYNTAX_ERROR",
+        "CORRECT",
+        "UNKNOWN_COLUMN",
+        "SEMANTIC_ERROR",
+        "UNKNOWN_TABLE",
+    ]
     assert rows[0]["repair_success"] and rows[0]["repaired_query"] == "SELECT name FROM singer"
     assert rows[2]["repair_success"] and rows[2]["repaired_query"] == "SELECT name FROM singer"
     assert rows[3]["repair_success"] and "count(*)" in rows[3]["repaired_query"].lower()
@@ -192,9 +220,16 @@ def test_batch_keeps_the_order_of_the_queries_while_repairing(client):
 
 # ---------------------------------------------------------------------- saved schemas
 def test_saved_schema_lifecycle(client):
-    r = client.post("/api/v1/workspace/schemas", headers=CLIENT,
-                    json={"name": "music", "source": "json", "database_schema": MUSIC,
-                          "access_policy": {"restricted_tables": ["stadium"]}})
+    r = client.post(
+        "/api/v1/workspace/schemas",
+        headers=CLIENT,
+        json={
+            "name": "music",
+            "source": "json",
+            "database_schema": MUSIC,
+            "access_policy": {"restricted_tables": ["stadium"]},
+        },
+    )
     assert r.status_code == 201
     saved = r.json()
     assert saved["tables"] == 4 and saved["executable"] is False
@@ -204,54 +239,90 @@ def test_saved_schema_lifecycle(client):
     assert client.get(f"/api/v1/workspace/schemas/{sid}", headers=OTHER).status_code == 404
 
     # diagnose by schema id: the saved access policy applies
-    d = client.post("/api/v1/diagnose", headers=CLIENT, json={"query": "SELECT name FROM stadium", "schema_id": sid}).json()
+    d = client.post(
+        "/api/v1/diagnose", headers=CLIENT, json={"query": "SELECT name FROM stadium", "schema_id": sid}
+    ).json()
     assert d["error_class"] == "PERMISSION_DENIED"
-    d = client.post("/api/v1/diagnose", headers=CLIENT, json={"query": "SELECT nme FROM singer", "schema_id": sid}).json()
+    d = client.post(
+        "/api/v1/diagnose", headers=CLIENT, json={"query": "SELECT nme FROM singer", "schema_id": sid}
+    ).json()
     assert d["error_class"] == "UNKNOWN_COLUMN"
 
-    up = client.patch(f"/api/v1/workspace/schemas/{sid}", headers=CLIENT,
-                      json={"name": "music v2", "clear_access_policy": True}).json()
+    up = client.patch(
+        f"/api/v1/workspace/schemas/{sid}", headers=CLIENT, json={"name": "music v2", "clear_access_policy": True}
+    ).json()
     assert up["name"] == "music v2" and up["access_policy"] is None
     detail = client.get(f"/api/v1/workspace/schemas/{sid}", headers=CLIENT).json()
     assert detail["ddl"].startswith("CREATE TABLE")
-    d = client.post("/api/v1/diagnose", headers=CLIENT, json={"query": "SELECT name FROM stadium", "schema_id": sid}).json()
+    d = client.post(
+        "/api/v1/diagnose", headers=CLIENT, json={"query": "SELECT name FROM stadium", "schema_id": sid}
+    ).json()
     assert d["error_class"] == "CORRECT"
 
     assert client.delete(f"/api/v1/workspace/schemas/{sid}", headers=CLIENT).status_code == 204
-    assert client.post("/api/v1/diagnose", headers=CLIENT, json={"query": "SELECT 1", "schema_id": sid}).status_code == 404
+    assert (
+        client.post("/api/v1/diagnose", headers=CLIENT, json={"query": "SELECT 1", "schema_id": sid}).status_code == 404
+    )
 
 
 def test_saved_schema_validation(client):
-    assert client.post("/api/v1/workspace/schemas", headers=CLIENT,
-                       json={"name": "x", "database_schema": {}}).status_code == 422
-    assert client.post("/api/v1/workspace/schemas", headers=CLIENT,
-                       json={"name": "x", "database_schema": {"t": {"columns": 5}}}).status_code == 422
+    assert (
+        client.post("/api/v1/workspace/schemas", headers=CLIENT, json={"name": "x", "database_schema": {}}).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/v1/workspace/schemas", headers=CLIENT, json={"name": "x", "database_schema": {"t": {"columns": 5}}}
+        ).status_code
+        == 422
+    )
 
 
 def test_sqlite_upload_is_kept_and_executable(client, tmp_path):
     data = _make_db(tmp_path / "shop.sqlite").read_bytes()
-    r = client.post("/api/v1/workspace/schemas/sqlite", headers=CLIENT,
-                    files={"file": ("shop.sqlite", data, "application/octet-stream")})
+    r = client.post(
+        "/api/v1/workspace/schemas/sqlite",
+        headers=CLIENT,
+        files={"file": ("shop.sqlite", data, "application/octet-stream")},
+    )
     assert r.status_code == 201
     saved = r.json()
     assert saved["name"] == "shop" and saved["executable"] and saved["source"] == "sqlite"
-    res = client.post("/api/v1/execute", headers=CLIENT,
-                      json={"query": "SELECT name FROM singer WHERE country = 'France' ORDER BY age", "schema_id": saved["id"]}).json()
+    res = client.post(
+        "/api/v1/execute",
+        headers=CLIENT,
+        json={"query": "SELECT name FROM singer WHERE country = 'France' ORDER BY age", "schema_id": saved["id"]},
+    ).json()
     assert res["columns"] == ["name"] and res["rows"] == [["Li"], ["Joe"]]
     # without keeping the file the schema is still saved, but cannot be executed
-    r = client.post("/api/v1/workspace/schemas/sqlite", headers=CLIENT, data={"keep_database": "false", "name": "copy"},
-                    files={"file": ("shop.sqlite", data, "application/octet-stream")}).json()
+    r = client.post(
+        "/api/v1/workspace/schemas/sqlite",
+        headers=CLIENT,
+        data={"keep_database": "false", "name": "copy"},
+        files={"file": ("shop.sqlite", data, "application/octet-stream")},
+    ).json()
     assert r["name"] == "copy" and not r["executable"]
-    assert client.post("/api/v1/execute", headers=CLIENT, json={"query": "SELECT 1", "schema_id": r["id"]}).status_code == 409
-    bad = client.post("/api/v1/workspace/schemas/sqlite", headers=CLIENT, files={"file": ("x.db", b"nope", "application/octet-stream")})
+    assert (
+        client.post("/api/v1/execute", headers=CLIENT, json={"query": "SELECT 1", "schema_id": r["id"]}).status_code
+        == 409
+    )
+    bad = client.post(
+        "/api/v1/workspace/schemas/sqlite",
+        headers=CLIENT,
+        files={"file": ("x.db", b"nope", "application/octet-stream")},
+    )
     assert bad.status_code == 422
 
 
 # ---------------------------------------------------------------------- execution
 def test_execute_example_database(client):
-    res = client.post("/api/v1/execute", json={"query": "SELECT count(*) AS n FROM singer;", "db_id": "concert_singer"}).json()
+    res = client.post(
+        "/api/v1/execute", json={"query": "SELECT count(*) AS n FROM singer;", "db_id": "concert_singer"}
+    ).json()
     assert res == {**res, "columns": ["n"], "rows": [[3]], "truncated": False}
-    res = client.post("/api/v1/execute", json={"query": "SELECT * FROM singer", "db_id": "concert_singer", "max_rows": 2}).json()
+    res = client.post(
+        "/api/v1/execute", json={"query": "SELECT * FROM singer", "db_id": "concert_singer", "max_rows": 2}
+    ).json()
     assert res["row_count"] == 2 and res["truncated"]
     dbs = {d["db_id"]: d for d in client.get("/api/v1/databases").json()}
     assert dbs["concert_singer"]["executable"] and dbs["concert_singer"]["tables"] > 0
@@ -259,13 +330,16 @@ def test_execute_example_database(client):
     assert client.get("/api/v1/health").json()["executable_databases"] == 1
 
 
-@pytest.mark.parametrize("query,message", [
-    ("DELETE FROM singer", "read-only"),
-    ("UPDATE singer SET age = 1", "read-only"),
-    ("PRAGMA table_info(singer)", "read-only"),
-    ("SELECT 1; SELECT 2", "one statement"),
-    ("SELECT nme FROM singer", "no such column"),
-])
+@pytest.mark.parametrize(
+    "query,message",
+    [
+        ("DELETE FROM singer", "read-only"),
+        ("UPDATE singer SET age = 1", "read-only"),
+        ("PRAGMA table_info(singer)", "read-only"),
+        ("SELECT 1; SELECT 2", "one statement"),
+        ("SELECT nme FROM singer", "no such column"),
+    ],
+)
 def test_execute_rejects_non_select_and_errors(client, query, message):
     r = client.post("/api/v1/execute", json={"query": query, "db_id": "concert_singer"})
     assert r.status_code == 422 and message in r.json()["detail"]
@@ -291,6 +365,7 @@ def test_executor_timeout_and_blobs(tmp_path):
 def test_nl2sql_job_runs_and_is_recorded(client):
     ctx = client.app.state.ctx
     from services.nl2sql import NL2SQLService
+
     ctx.generator_name = "scripted"
     ctx._nl2sql = NL2SQLService(ScriptedGenerator("SELECT nme FROM singer", ["SELECT name FROM singer"]), ctx.diagnosis)
     r = client.post("/api/v1/nl2sql/jobs", headers=CLIENT, json={"question": "singer names?", "database_schema": MUSIC})
@@ -318,9 +393,10 @@ def test_nl2sql_job_without_generator(client):
 def test_job_queue_limits_and_cancel():
     q = JobQueue(max_pending=1)
     import threading
+
     gate = threading.Event()
     first = q.submit("t", lambda job: gate.wait(5))
-    for _ in range(100):                  # wait until the worker has picked up the first job
+    for _ in range(100):  # wait until the worker has picked up the first job
         if first.status == "running":
             break
         time.sleep(0.01)
@@ -342,6 +418,7 @@ def test_a_running_job_can_be_cancelled():
     """Cancelling a running job sets the flag; the job ends as cancelled when it returns."""
     q = JobQueue()
     import threading
+
     started = threading.Event()
     release = threading.Event()
 
@@ -365,6 +442,7 @@ def test_a_running_job_can_be_cancelled():
 def test_a_queued_job_past_its_deadline_is_cancelled_by_the_sweep():
     q = JobQueue()
     import threading
+
     gate = threading.Event()
     running = q.submit("t", lambda job: gate.wait(5))
     for _ in range(100):
@@ -383,6 +461,7 @@ def test_a_queued_job_past_its_deadline_is_cancelled_by_the_sweep():
 def test_a_running_job_past_its_deadline_is_reported_as_timed_out():
     q = JobQueue()
     import threading
+
     release = threading.Event()
 
     def work(job):
@@ -437,6 +516,6 @@ def test_spa_is_served_with_client_side_routes(client):
     assert asset.status_code == 200 and "immutable" in asset.headers["cache-control"]
     assert client.get("/assets/missing.js").status_code == 404
     assert client.get("/api/v1/unknown").status_code == 404
-    assert client.get("/../../etc/passwd").status_code in (200, 404)     # never a file outside dist
+    assert client.get("/../../etc/passwd").status_code in (200, 404)  # never a file outside dist
     assert "root:" not in client.get("/..%2F..%2F..%2Fetc%2Fpasswd").text
     assert client.get("/docs").status_code == 200

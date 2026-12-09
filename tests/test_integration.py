@@ -3,15 +3,18 @@
 These tests are opt-in: they are skipped unless you run `make model` and/or
 `make data` first. Use `make test-integration` to run them explicitly.
 """
+
 import json
 import pytest
 
 from .conftest import needs_data, needs_model, needs_spider_data, DATA_DIR, MODEL_DIR
 
+
 @needs_data
 def test_schema_parser_matches_real_data(analyzer):
     """Every schema from the real processed dataset parses and resolves."""
     from analysis.schema import DatabaseSchema
+
     schemas_path = DATA_DIR / "schemas.json"
     if not schemas_path.exists():
         pytest.skip("schemas.json missing")
@@ -30,6 +33,7 @@ def test_classifier_agrees_with_analyzer_on_real_samples(analyzer):
     if not labels_path.exists():
         pytest.skip("model labels missing")
     from models.classifier import SQLErrorClassifier
+
     classifier = SQLErrorClassifier.from_pretrained(str(MODEL_DIR), device="cpu")
     meta = json.loads(labels_path.read_text())
     labels = meta.get("labels", [])
@@ -51,6 +55,7 @@ def test_classifier_agrees_with_analyzer_on_real_samples(analyzer):
         if schema_dict is None:
             continue
         from analysis.schema import DatabaseSchema
+
         schema = DatabaseSchema.from_dict(schema_dict, db_id)
         an_result = analyzer.analyze(sql, schema)
         m_result = classifier.predict(sql, schema)
@@ -70,6 +75,7 @@ def test_nl2sql_end_to_end_real_questions():
     """End-to-end NL→SQL on real Spider-dev questions with the real generator."""
     from models.generator import load_generator
     from services.nl2sql import NL2SQLService
+
     generator = load_generator("Qwen2.5-Coder-0.5B-Instruct", device="cpu")
     service = NL2SQLService(generator, None)
     assert service is not None
@@ -80,6 +86,7 @@ def test_batch_processes_real_dataset_subset():
     """Batch repair runs end-to-end over a small slice of the real dataset."""
     from analysis.analyzer import SQLAnalyzer
     from analysis.schema import DatabaseSchema
+
     schemas_path = DATA_DIR / "schemas.json"
     if not schemas_path.exists():
         pytest.skip("schemas.json missing")
@@ -104,6 +111,7 @@ def test_batch_processes_real_dataset_subset():
 # `docker compose -f deployment/docker-compose.yml up postgres mysql`.
 # They are skipped unless the engines are reachable.
 
+
 def _pg_available():
     try:
         import psycopg2  # noqa: F401
@@ -111,8 +119,10 @@ def _pg_available():
         return False
     try:
         import psycopg2
-        psycopg2.connect(dbname="sqldiagnose_test", user="pguser", password="pgpass",
-                         host="localhost", port=5432, connect_timeout=2).close()
+
+        psycopg2.connect(
+            dbname="sqldiagnose_test", user="pguser", password="pgpass", host="localhost", port=5432, connect_timeout=2
+        ).close()
         return True
     except Exception:
         return False
@@ -125,17 +135,24 @@ def _mysql_available():
         return False
     try:
         import pymysql
-        pymysql.connect(host="localhost", port=3306, user="mysqluser", password="mysqlpass",
-                        database="sqldiagnose_test", connect_timeout=2).close()
+
+        pymysql.connect(
+            host="localhost",
+            port=3306,
+            user="mysqluser",
+            password="mysqlpass",
+            database="sqldiagnose_test",
+            connect_timeout=2,
+        ).close()
         return True
     except Exception:
         return False
 
 
-needs_postgres = pytest.mark.skipif(not _pg_available(),
-                                    reason="real PostgreSQL not reachable (docker compose up postgres)")
-needs_mysql = pytest.mark.skipif(not _mysql_available(),
-                                 reason="real MySQL not reachable (docker compose up mysql)")
+needs_postgres = pytest.mark.skipif(
+    not _pg_available(), reason="real PostgreSQL not reachable (docker compose up postgres)"
+)
+needs_mysql = pytest.mark.skipif(not _mysql_available(), reason="real MySQL not reachable (docker compose up mysql)")
 
 
 @needs_postgres
@@ -143,8 +160,8 @@ def test_postgres_dialect_parsing():
     """DDL written for PostgreSQL parses into a usable SQLite-equivalent schema."""
     import psycopg2
     from data_pipeline.schema_parser import parse_ddl
-    conn = psycopg2.connect(dbname="sqldiagnose_test", user="pguser", password="pgpass",
-                            host="localhost", port=5432)
+
+    conn = psycopg2.connect(dbname="sqldiagnose_test", user="pguser", password="pgpass", host="localhost", port=5432)
     try:
         with conn.cursor() as cur:
             cur.execute("""
@@ -178,8 +195,15 @@ def test_mysql_dialect_parsing():
     """DDL written for MySQL parses into a usable SQLite-equivalent schema."""
     import pymysql
     from data_pipeline.schema_parser import parse_ddl
-    conn = pymysql.connect(host="localhost", port=3306, user="mysqluser",
-                           password="mysqlpass", database="sqldiagnose_test", connect_timeout=2)
+
+    conn = pymysql.connect(
+        host="localhost",
+        port=3306,
+        user="mysqluser",
+        password="mysqlpass",
+        database="sqldiagnose_test",
+        connect_timeout=2,
+    )
     try:
         with conn.cursor() as cur:
             cur.execute("""
@@ -211,6 +235,7 @@ def test_mysql_dialect_parsing():
 def test_dialect_validation_consistency():
     """The same logical schema parses consistently across PostgreSQL and MySQL dialects."""
     from data_pipeline.schema_parser import parse_ddl
+
     pg_schema = parse_ddl("CREATE TABLE t (id SERIAL PRIMARY KEY, name TEXT)", dialect="postgres")
     mysql_schema = parse_ddl("CREATE TABLE t (id INT PRIMARY KEY, name TEXT)", dialect="mysql")
     assert pg_schema["t"]["primary_keys"] == ["id"]

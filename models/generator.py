@@ -53,8 +53,13 @@ class CausalLMSQLGenerator(ISQLGenerator):
 
     SYSTEM = "You are an expert SQLite developer. Answer with a single SQLite query and nothing else."
 
-    def __init__(self, model_name_or_path: str = DEFAULT_GENERATOR, device: str = "cpu", max_new_tokens: int = 160,
-                 max_context_tokens: Optional[int] = None):
+    def __init__(
+        self,
+        model_name_or_path: str = DEFAULT_GENERATOR,
+        device: str = "cpu",
+        max_new_tokens: int = 160,
+        max_context_tokens: Optional[int] = None,
+    ):
         logger.info("Loading SQL generator %s", model_name_or_path)
         self.name = model_name_or_path
         self.device = torch.device(device)
@@ -70,8 +75,10 @@ class CausalLMSQLGenerator(ISQLGenerator):
         self.model = AutoModelForCausalLM.from_pretrained(model_name_or_path, torch_dtype=dtype).to(self.device).eval()
 
     def build_messages(self, question: str, schema: DatabaseSchema) -> List[Dict[str, str]]:
-        return [{"role": "system", "content": self.SYSTEM},
-                {"role": "user", "content": f"Database schema:\n{schema.to_ddl()}\n\nQuestion: {question}\nSQL:"}]
+        return [
+            {"role": "system", "content": self.SYSTEM},
+            {"role": "user", "content": f"Database schema:\n{schema.to_ddl()}\n\nQuestion: {question}\nSQL:"},
+        ]
 
     @torch.no_grad()
     def generate(self, question: str, schema: DatabaseSchema, num_candidates: int = 1) -> Dict[str, Any]:
@@ -79,28 +86,48 @@ class CausalLMSQLGenerator(ISQLGenerator):
         messages = self.build_messages(question, schema)
         prompt_text = self.tokenizer.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
         full_len = len(self.tokenizer(prompt_text, return_tensors="pt", add_special_tokens=False)["input_ids"][0])
-        enc = self.tokenizer.apply_chat_template(messages, add_generation_prompt=True,
-                                                 return_tensors="pt", return_dict=True,
-                                                 truncation=True, max_length=self.max_context_tokens).to(self.device)
+        enc = self.tokenizer.apply_chat_template(
+            messages,
+            add_generation_prompt=True,
+            return_tensors="pt",
+            return_dict=True,
+            truncation=True,
+            max_length=self.max_context_tokens,
+        ).to(self.device)
         prompt_len = enc["input_ids"].shape[1]
         prompt_truncated = full_len > prompt_len
         runs = [{"do_sample": False, "num_return_sequences": 1}]
         if num_candidates > 1:
-            runs.append({"do_sample": True, "temperature": 0.8, "top_p": 0.95,
-                         "num_return_sequences": num_candidates + 1})
+            runs.append(
+                {"do_sample": True, "temperature": 0.8, "top_p": 0.95, "num_return_sequences": num_candidates + 1}
+            )
         cands = []
         for kw in runs:
-            out = self.model.generate(**enc, max_new_tokens=self.max_new_tokens, output_scores=True,
-                                      return_dict_in_generate=True, pad_token_id=self.tokenizer.eos_token_id, **kw)
+            out = self.model.generate(
+                **enc,
+                max_new_tokens=self.max_new_tokens,
+                output_scores=True,
+                return_dict_in_generate=True,
+                pad_token_id=self.tokenizer.eos_token_id,
+                **kw,
+            )
             scores = self.model.compute_transition_scores(out.sequences, out.scores, normalize_logits=True)
             for seq, sc in zip(out.sequences, scores):
                 gen = seq[prompt_len:]
                 keep = gen != self.tokenizer.pad_token_id
-                conf = math.exp(float(sc[keep[:len(sc)]].mean())) if keep.any() else 0.0
-                cands.append({"sql": extract_sql(self.tokenizer.decode(gen, skip_special_tokens=True)),
-                              "confidence": round(conf, 4)})
-        return {"candidates": _dedupe(cands, num_candidates), "prompt_truncated": prompt_truncated,
-                "inference_time_ms": round((time.time() - start) * 1000, 1), "model": self.name}
+                conf = math.exp(float(sc[keep[: len(sc)]].mean())) if keep.any() else 0.0
+                cands.append(
+                    {
+                        "sql": extract_sql(self.tokenizer.decode(gen, skip_special_tokens=True)),
+                        "confidence": round(conf, 4),
+                    }
+                )
+        return {
+            "candidates": _dedupe(cands, num_candidates),
+            "prompt_truncated": prompt_truncated,
+            "inference_time_ms": round((time.time() - start) * 1000, 1),
+            "model": self.name,
+        }
 
 
 class T5SQLGenerator(ISQLGenerator):
@@ -116,7 +143,7 @@ class T5SQLGenerator(ISQLGenerator):
         else:
             dtype = torch.float32
         self.model = AutoModelForSeq2SeqLM.from_pretrained(model_name_or_path, torch_dtype=dtype).to(self.device).eval()
-        self.model.generation_config.max_length = None      # use max_new_tokens only
+        self.model.generation_config.max_length = None  # use max_new_tokens only
         self.max_new_tokens = max_new_tokens
 
     @staticmethod
@@ -128,17 +155,32 @@ class T5SQLGenerator(ISQLGenerator):
     def generate(self, question: str, schema: DatabaseSchema, num_candidates: int = 3) -> Dict[str, Any]:
         """Up to `num_candidates` distinct beam-search candidates with length-normalised probabilities."""
         start = time.time()
-        enc = self.tokenizer(self.build_prompt(question, schema), return_tensors="pt", truncation=True,
-                             max_length=512).to(self.device)
+        enc = self.tokenizer(
+            self.build_prompt(question, schema), return_tensors="pt", truncation=True, max_length=512
+        ).to(self.device)
         beams = max(1, num_candidates)
-        out = self.model.generate(**enc, max_new_tokens=self.max_new_tokens, num_beams=beams,
-                                  num_return_sequences=beams, output_scores=True,
-                                  return_dict_in_generate=True, early_stopping=True)
-        cands = [{"sql": self.tokenizer.decode(seq, skip_special_tokens=True).strip(),
-                  "confidence": round(math.exp(float(score)), 4)}
-                 for seq, score in zip(out.sequences, out.sequences_scores)]
-        return {"candidates": _dedupe(cands, num_candidates), "prompt_truncated": enc["input_ids"].shape[1] >= 512,
-                "inference_time_ms": round((time.time() - start) * 1000, 1), "model": self.name}
+        out = self.model.generate(
+            **enc,
+            max_new_tokens=self.max_new_tokens,
+            num_beams=beams,
+            num_return_sequences=beams,
+            output_scores=True,
+            return_dict_in_generate=True,
+            early_stopping=True,
+        )
+        cands = [
+            {
+                "sql": self.tokenizer.decode(seq, skip_special_tokens=True).strip(),
+                "confidence": round(math.exp(float(score)), 4),
+            }
+            for seq, score in zip(out.sequences, out.sequences_scores)
+        ]
+        return {
+            "candidates": _dedupe(cands, num_candidates),
+            "prompt_truncated": enc["input_ids"].shape[1] >= 512,
+            "inference_time_ms": round((time.time() - start) * 1000, 1),
+            "model": self.name,
+        }
 
 
 def load_generator(model_name_or_path: str = DEFAULT_GENERATOR, device: str = "cpu") -> ISQLGenerator:

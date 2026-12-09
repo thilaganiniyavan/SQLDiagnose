@@ -201,10 +201,15 @@ class Metrics:
 
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
-            return {"uptime_s": round(time.time() - self.started, 1), "requests": dict(self.requests),
-                    "diagnoses": self.diagnoses, "repairs": self.repairs, "repairs_successful": self.repairs_ok,
-                    "mean_diagnosis_latency_ms": round(self.latency_total / self.diagnoses, 2) if self.diagnoses else 0.0,
-                    "class_counts": dict(self.classes)}
+            return {
+                "uptime_s": round(time.time() - self.started, 1),
+                "requests": dict(self.requests),
+                "diagnoses": self.diagnoses,
+                "repairs": self.repairs,
+                "repairs_successful": self.repairs_ok,
+                "mean_diagnosis_latency_ms": round(self.latency_total / self.diagnoses, 2) if self.diagnoses else 0.0,
+                "class_counts": dict(self.classes),
+            }
 
 
 class AppContext:
@@ -240,7 +245,7 @@ class AppContext:
                 if inline:
                     if not isinstance(inline, dict) or not inline:
                         raise RuntimeError("NL2SQL job lost its inline schema; cannot resume.")
-                    if len(inline) > 200:   # MAX_INLINE_SCHEMA_TABLES
+                    if len(inline) > 200:  # MAX_INLINE_SCHEMA_TABLES
                         raise RuntimeError("NL2SQL inline schema too large; cannot resume.")
                 elif schema_id:
                     saved = self.workspace.get_schema(owner, schema_id) if self.workspace else None
@@ -256,16 +261,26 @@ class AppContext:
                     raise RuntimeError(f"The SQL generator could not be loaded: {self.generator_error}")
                 job.phase = "generating"
                 t = time.perf_counter()
-                result = service.run(meta["question"], schema, int(meta.get("num_candidates", 3)),
-                                     should_stop=lambda: job.cancel_requested)
+                result = service.run(
+                    meta["question"],
+                    schema,
+                    int(meta.get("num_candidates", 3)),
+                    should_stop=lambda: job.cancel_requested,
+                )
                 result["latency_ms"] = round((time.perf_counter() - t) * 1000, 1)
                 self.metrics.count("nl2sql")
                 if owner and self.workspace is not None:
                     result["history_id"] = self.workspace.add_history(
-                        owner, "nl2sql", meta["question"], meta.get("context", {}),
+                        owner,
+                        "nl2sql",
+                        meta["question"],
+                        meta.get("context", {}),
                         (result.get("diagnosis") or {}).get("error_class"),
-                        {"status": result["status"], "sql": result["sql"]}, result)
+                        {"status": result["status"], "sql": result["sql"]},
+                        result,
+                    )
                 return result
+
             return work
 
         self.jobs = JobQueue(
@@ -290,9 +305,7 @@ class AppContext:
         # Client sessions: client_id -> issued_at (monotonic-ish wall time).
         self.sessions: Dict[str, float] = {}
         self._sessions_lock = threading.Lock()
-        self.session_ttl_s = float(
-            os.environ.get("SQLDIAGNOSE_SESSION_TTL_S", str(24 * 60 * 60))
-        )
+        self.session_ttl_s = float(os.environ.get("SQLDIAGNOSE_SESSION_TTL_S", str(24 * 60 * 60)))
 
         classifier = None
         model_dir = api.get("model_dir")
@@ -302,19 +315,28 @@ class AppContext:
             if (path / "sqldiagnose_labels.json").exists():
                 if self.device == "cuda":
                     import torch
+
                     if not torch.cuda.is_available():
                         logger.warning("CUDA requested but unavailable; using CPU.")
                         self.device = "cpu"
                 from models.classifier import SQLErrorClassifier
+
                 classifier = SQLErrorClassifier.from_pretrained(str(path), device=self.device)
                 meta = json.loads((path / "sqldiagnose_labels.json").read_text())
-                self.model_info = {"path": str(path.relative_to(PROJECT_ROOT) if path.is_relative_to(PROJECT_ROOT) else path),
-                                   "backbone": meta.get("backbone"), "labels": classifier.labels,
-                                   "validation": meta.get("validation"), "parameters": classifier.num_parameters()}
+                self.model_info = {
+                    "path": str(path.relative_to(PROJECT_ROOT) if path.is_relative_to(PROJECT_ROOT) else path),
+                    "backbone": meta.get("backbone"),
+                    "labels": classifier.labels,
+                    "validation": meta.get("validation"),
+                    "parameters": classifier.num_parameters(),
+                }
                 logger.info("Classifier loaded from %s", path)
             else:
-                logger.warning("No classifier checkpoint at %s - running with the deterministic analyzer only. "
-                               "Train one with `python -m training.train`.", path)
+                logger.warning(
+                    "No classifier checkpoint at %s - running with the deterministic analyzer only. "
+                    "Train one with `python -m training.train`.",
+                    path,
+                )
         self.diagnosis = DiagnosisService(classifier, model_threshold=float(api.get("model_threshold", 0.8)))
         if load_models and api.get("load_generator_on_startup"):
             self.nl2sql()
@@ -370,18 +392,21 @@ class AppContext:
             if self._nl2sql is None and self.generator_error is None:
                 try:
                     from models.generator import load_generator
+
                     self.generator = load_generator(self.generator_name, device=self.device)
                     self._nl2sql = NL2SQLService(self.generator, self.diagnosis)
-                except Exception as e:                                    # network / disk errors
+                except Exception as e:  # network / disk errors
                     self.generator_error = str(e)
                     logger.error("Could not load generator %s: %s", self.generator_name, e)
         return self._nl2sql
 
 
 # Content-Security-Policy for the web app (not for /docs, which loads Swagger UI from a CDN).
-_APP_CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-            "font-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; "
-            "base-uri 'self'; form-action 'self'")
+_APP_CSP = (
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+    "font-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; "
+    "base-uri 'self'; form-action 'self'"
+)
 
 
 def _mount_frontend(app: FastAPI, dist: Path):
@@ -407,7 +432,7 @@ def _mount_frontend(app: FastAPI, dist: Path):
         candidate = (dist / full_path).resolve()
         if candidate.is_file() and candidate.is_relative_to(root):
             return page(candidate)
-        if "." in Path(full_path).name:           # a missing asset, not a client-side route
+        if "." in Path(full_path).name:  # a missing asset, not a client-side route
             raise HTTPException(404, "Not found")
         return page(index)
 
@@ -424,17 +449,19 @@ def create_app(cfg: Optional[Dict[str, Any]] = None, load_models: bool = True) -
         if app.state.ctx.workspace:
             app.state.ctx.workspace.close()
 
-    app = FastAPI(title=api.get("title", "SQLDiagnose API"), version=api.get("version", "2.0.0"),
-                  description="Diagnose, explain and repair SQL queries; translate questions to verified SQL.",
-                  lifespan=lifespan)
+    app = FastAPI(
+        title=api.get("title", "SQLDiagnose API"),
+        version=api.get("version", "2.0.0"),
+        description="Diagnose, explain and repair SQL queries; translate questions to verified SQL.",
+        lifespan=lifespan,
+    )
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     cors_origins = api.get("cors_origins")
     if not cors_origins:
         # Fail closed: without an explicit allow-list, only same-origin requests are served.
         # The frontend is served from the same origin, so no cross-origin access is required.
         cors_origins = []
-    app.add_middleware(CORSMiddleware, allow_origins=cors_origins,
-                       allow_methods=["*"], allow_headers=["*"])
+    app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_methods=["*"], allow_headers=["*"])
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -455,7 +482,9 @@ def create_app(cfg: Optional[Dict[str, Any]] = None, load_models: bool = True) -
         exempt so a browser can still load the app and refresh its session."""
         path = request.url.path
         if path.startswith("/api/v1/") and path not in (
-            "/api/v1/health", "/api/v1/session", "/api/v1/labels",
+            "/api/v1/health",
+            "/api/v1/session",
+            "/api/v1/labels",
         ):
             if not _API_RATE_LIMITER.allow(_rate_limit_key(request)):
                 return JSONResponse(
@@ -468,6 +497,7 @@ def create_app(cfg: Optional[Dict[str, Any]] = None, load_models: bool = True) -
     async def request_logging(request: Request, call_next):
         """Log every API request with method, path, status code and duration (ms)."""
         import time as _time
+
         start = _time.perf_counter()
         response = await call_next(request)
         duration_ms = round((_time.perf_counter() - start) * 1000, 1)
@@ -506,10 +536,15 @@ def create_app(cfg: Optional[Dict[str, Any]] = None, load_models: bool = True) -
     if dist and (dist / "index.html").is_file():
         _mount_frontend(app, dist)
     else:
+
         @app.get("/", include_in_schema=False)
         def root():
-            return {"service": "SQLDiagnose", "docs": "/docs", "api": "/api/v1",
-                    "ui": "not built - run `make frontend` (or `cd frontend && npm ci && npm run build`)"}
+            return {
+                "service": "SQLDiagnose",
+                "docs": "/docs",
+                "api": "/api/v1",
+                "ui": "not built - run `make frontend` (or `cd frontend && npm ci && npm run build`)",
+            }
 
     return app
 

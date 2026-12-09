@@ -65,6 +65,7 @@ def test_works_without_classifier(schema):
 @pytest.fixture(scope="module")
 def client():
     from deployment.api.main import create_app, load_config
+
     cfg = load_config()
     cfg["api"]["load_generator_on_startup"] = False
     cfg["api"]["generator"] = ""
@@ -82,8 +83,9 @@ def test_health_and_labels(client):
 
 
 def test_diagnose_inline_schema(client):
-    r = client.post("/api/v1/diagnose", json={"query": "SELECT nme FROM singer", "database_schema": MUSIC,
-                                              "explain": True})
+    r = client.post(
+        "/api/v1/diagnose", json={"query": "SELECT nme FROM singer", "database_schema": MUSIC, "explain": True}
+    )
     body = r.json()
     assert r.status_code == 200
     assert body["error_class"] == "UNKNOWN_COLUMN" and body["decided_by"] == "analyzer+model"
@@ -91,8 +93,14 @@ def test_diagnose_inline_schema(client):
 
 
 def test_predict_alias_and_policy(client):
-    r = client.post("/api/v1/predict", json={"query": "SELECT * FROM stadium", "database_schema": MUSIC,
-                                             "access_policy": {"restricted_tables": ["stadium"]}})
+    r = client.post(
+        "/api/v1/predict",
+        json={
+            "query": "SELECT * FROM stadium",
+            "database_schema": MUSIC,
+            "access_policy": {"restricted_tables": ["stadium"]},
+        },
+    )
     assert r.json()["error_class"] == "PERMISSION_DENIED"
 
 
@@ -103,8 +111,14 @@ def test_repair_endpoint(client):
 
 
 def test_batch_and_upload(client):
-    rows = client.post("/api/v1/batch", json={"queries": ["SELECT name FROM singer", "SELEC name FROM singer"],
-                                              "database_schema": MUSIC, "repair": True}).json()
+    rows = client.post(
+        "/api/v1/batch",
+        json={
+            "queries": ["SELECT name FROM singer", "SELEC name FROM singer"],
+            "database_schema": MUSIC,
+            "repair": True,
+        },
+    ).json()
     assert [r["error_class"] for r in rows] == ["CORRECT", "SYNTAX_ERROR"]
     assert rows[1]["repair_success"] and rows[1]["repaired_query"] == "SELECT name FROM singer"
     csv = "query\nSELECT a FROM t WHERE b = NULL\n"
@@ -119,7 +133,9 @@ def test_schema_endpoints(client):
         assert info["ddl"].startswith("CREATE TABLE")
     parsed = client.post("/api/v1/schemas/parse-ddl", json={"ddl": "CREATE TABLE t (id INT, v TEXT);"}).json()
     assert parsed["database_schema"]["t"]["columns"] == {"id": "INTEGER", "v": "TEXT"}
-    bad = client.post("/api/v1/schemas/parse-sqlite", files={"file": ("x.sqlite", b"not a database", "application/octet-stream")})
+    bad = client.post(
+        "/api/v1/schemas/parse-sqlite", files={"file": ("x.sqlite", b"not a database", "application/octet-stream")}
+    )
     assert bad.status_code == 422
 
 

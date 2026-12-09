@@ -23,9 +23,11 @@ def build_schema(args):
         return registry.resolve(json.loads(Path(args.schema).read_text()), None, policy)
     if args.ddl:
         from data_pipeline.schema_parser import parse_ddl
+
         return registry.resolve(parse_ddl(Path(args.ddl).read_text(), args.dialect), None, policy)
     if args.sqlite:
         from data_pipeline.schema_parser import parse_sqlite_file
+
         return registry.resolve(parse_sqlite_file(args.sqlite), None, policy)
     if args.db:
         try:
@@ -37,12 +39,14 @@ def build_schema(args):
 
 def build_service(use_model: bool):
     from services.diagnosis import DiagnosisService
+
     classifier = None
     if use_model:
         model_dir = Path(load_config()["api"]["model_dir"])
         model_dir = model_dir if model_dir.is_absolute() else PROJECT_ROOT / model_dir
         if (model_dir / "sqldiagnose_labels.json").exists():
             from models.classifier import SQLErrorClassifier
+
             classifier = SQLErrorClassifier.from_pretrained(str(model_dir))
         else:
             print(f"(no classifier at {model_dir}; using the analyzer only)", file=sys.stderr)
@@ -80,7 +84,7 @@ def main():
             print(json.dumps(d.to_dict(), indent=2))
             return
         print(f"{d.error_class}  (decided by {d.decided_by})")
-        for i in (d.analysis.issues if d.analysis else []):
+        for i in d.analysis.issues if d.analysis else []:
             print(f"  - [{i.error_class}] {i.message}")
         if d.model:
             print(f"  model: {d.model.error_class} ({d.model.confidence:.0%})")
@@ -100,6 +104,7 @@ def main():
             sys.exit("nl2sql needs a schema (--db, --schema, --ddl or --sqlite).")
         from models.generator import load_generator
         from services.nl2sql import NL2SQLService
+
         cfg = load_config()["api"]
         res = NL2SQLService(load_generator(cfg["generator"]), service).run(args.text, schema)
         if args.json:

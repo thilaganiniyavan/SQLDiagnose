@@ -64,8 +64,9 @@ def test_executor_policy_is_case_insensitive_and_fails_closed(db):
 def test_executor_policy_covers_joins_and_aliases(db):
     policy = {"restricted_tables": ["concert"]}
     with pytest.raises(ExecutionError, match="denied"):
-        execute_readonly(db, "SELECT s.name FROM singer s JOIN concert c ON c.concert_id = s.singer_id",
-                         access_policy=policy)
+        execute_readonly(
+            db, "SELECT s.name FROM singer s JOIN concert c ON c.concert_id = s.singer_id", access_policy=policy
+        )
 
 
 def test_executor_without_policy_still_rejects_writes(db):
@@ -77,40 +78,65 @@ def test_executor_without_policy_still_rejects_writes(db):
 @pytest.fixture()
 def client(tmp_path):
     from deployment.api.main import create_app, load_config
+
     examples = tmp_path / "examples"
     (examples / "concert_singer").mkdir(parents=True)
     _make_db(examples / "concert_singer" / "concert_singer.sqlite")
 
     cfg = load_config()
-    cfg["api"].update(generator="", load_generator_on_startup=False, workspace_dir=str(tmp_path / "ws"),
-                      frontend_dist=str(tmp_path / "dist"), example_db_dir=str(examples))
+    cfg["api"].update(
+        generator="",
+        load_generator_on_startup=False,
+        workspace_dir=str(tmp_path / "ws"),
+        frontend_dist=str(tmp_path / "dist"),
+        example_db_dir=str(examples),
+    )
     app = create_app(cfg, load_models=False)
     with TestClient(app) as c:
         yield c
 
 
 def test_execute_applies_the_policy_of_a_saved_schema(client):
-    saved = client.post("/api/v1/workspace/schemas/sqlite", headers=HEADERS,
-                        files={"file": ("music.sqlite", client.app.state.ctx.example_db_path("concert_singer").read_bytes(),
-                                        "application/octet-stream")},
-                        data={"name": "music", "keep_database": "true"}).json()
+    saved = client.post(
+        "/api/v1/workspace/schemas/sqlite",
+        headers=HEADERS,
+        files={
+            "file": (
+                "music.sqlite",
+                client.app.state.ctx.example_db_path("concert_singer").read_bytes(),
+                "application/octet-stream",
+            )
+        },
+        data={"name": "music", "keep_database": "true"},
+    ).json()
     assert saved["executable"]
     # store a policy on the saved schema
-    client.patch(f"/api/v1/workspace/schemas/{saved['id']}", headers=HEADERS,
-                 json={"access_policy": {"restricted_tables": ["singer"]}})
+    client.patch(
+        f"/api/v1/workspace/schemas/{saved['id']}",
+        headers=HEADERS,
+        json={"access_policy": {"restricted_tables": ["singer"]}},
+    )
 
-    ok = client.post("/api/v1/execute", headers=HEADERS,
-                     json={"query": "SELECT concert_name FROM concert", "schema_id": saved["id"]})
+    ok = client.post(
+        "/api/v1/execute", headers=HEADERS, json={"query": "SELECT concert_name FROM concert", "schema_id": saved["id"]}
+    )
     assert ok.status_code == 200 and ok.json()["rows"] == [["Big Night"]]
 
-    denied = client.post("/api/v1/execute", headers=HEADERS,
-                         json={"query": "SELECT name FROM singer", "schema_id": saved["id"]})
+    denied = client.post(
+        "/api/v1/execute", headers=HEADERS, json={"query": "SELECT name FROM singer", "schema_id": saved["id"]}
+    )
     assert denied.status_code == 422 and "denied by the access policy" in denied.json()["detail"]
 
 
 def test_execute_applies_a_request_policy(client):
-    denied = client.post("/api/v1/execute", json={"query": "SELECT name FROM singer", "db_id": "concert_singer",
-                                                  "access_policy": {"restricted_tables": ["singer"]}})
+    denied = client.post(
+        "/api/v1/execute",
+        json={
+            "query": "SELECT name FROM singer",
+            "db_id": "concert_singer",
+            "access_policy": {"restricted_tables": ["singer"]},
+        },
+    )
     assert denied.status_code == 422 and "denied by the access policy" in denied.json()["detail"]
     ok = client.post("/api/v1/execute", json={"query": "SELECT name FROM singer", "db_id": "concert_singer"})
     assert ok.status_code == 200 and ok.json()["row_count"] == 2
@@ -118,27 +144,52 @@ def test_execute_applies_a_request_policy(client):
 
 def test_diagnosis_and_execution_agree_on_a_restricted_table(client):
     """What the analyzer calls PERMISSION_DENIED must not be readable either."""
-    diagnosis = client.post("/api/v1/diagnose", json={"query": "SELECT name FROM singer", "db_id": "concert_singer",
-                                                      "access_policy": {"restricted_tables": ["singer"]}}).json()
+    diagnosis = client.post(
+        "/api/v1/diagnose",
+        json={
+            "query": "SELECT name FROM singer",
+            "db_id": "concert_singer",
+            "access_policy": {"restricted_tables": ["singer"]},
+        },
+    ).json()
     assert diagnosis["error_class"] == "PERMISSION_DENIED"
-    execution = client.post("/api/v1/execute", json={"query": "SELECT name FROM singer", "db_id": "concert_singer",
-                                                     "access_policy": {"restricted_tables": ["singer"]}})
+    execution = client.post(
+        "/api/v1/execute",
+        json={
+            "query": "SELECT name FROM singer",
+            "db_id": "concert_singer",
+            "access_policy": {"restricted_tables": ["singer"]},
+        },
+    )
     assert execution.status_code == 422
 
 
 def test_saved_schema_policy_is_applied_even_without_a_request_policy(client):
     """The policy stored on the server cannot be bypassed by omitting it from the request."""
-    saved = client.post("/api/v1/workspace/schemas/sqlite", headers=HEADERS,
-                        files={"file": ("music.sqlite", client.app.state.ctx.example_db_path("concert_singer").read_bytes(),
-                                        "application/octet-stream")},
-                        data={"name": "music", "keep_database": "true"}).json()
-    client.patch(f"/api/v1/workspace/schemas/{saved['id']}", headers=HEADERS,
-                 json={"access_policy": {"restricted_columns": ["singer.name"]}})
-    denied = client.post("/api/v1/execute", headers=HEADERS,
-                         json={"query": "SELECT name FROM singer", "schema_id": saved["id"]})
+    saved = client.post(
+        "/api/v1/workspace/schemas/sqlite",
+        headers=HEADERS,
+        files={
+            "file": (
+                "music.sqlite",
+                client.app.state.ctx.example_db_path("concert_singer").read_bytes(),
+                "application/octet-stream",
+            )
+        },
+        data={"name": "music", "keep_database": "true"},
+    ).json()
+    client.patch(
+        f"/api/v1/workspace/schemas/{saved['id']}",
+        headers=HEADERS,
+        json={"access_policy": {"restricted_columns": ["singer.name"]}},
+    )
+    denied = client.post(
+        "/api/v1/execute", headers=HEADERS, json={"query": "SELECT name FROM singer", "schema_id": saved["id"]}
+    )
     assert denied.status_code == 422 and "singer.name" in denied.json()["detail"]
-    allowed = client.post("/api/v1/execute", headers=HEADERS,
-                          json={"query": "SELECT country FROM singer", "schema_id": saved["id"]})
+    allowed = client.post(
+        "/api/v1/execute", headers=HEADERS, json={"query": "SELECT country FROM singer", "schema_id": saved["id"]}
+    )
     assert allowed.status_code == 200
 
 

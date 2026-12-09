@@ -74,12 +74,16 @@ def parse_ddl(ddl: str, dialect: str = "sqlite") -> Dict[str, Any]:
 
 def _information_schema(cursor, schema_filter: str) -> Dict[str, Any]:
     schema: Dict[str, Any] = {}
-    cursor.execute("SELECT table_name FROM information_schema.tables "
-                   f"WHERE table_schema = {schema_filter} AND table_type = 'BASE TABLE'")
+    cursor.execute(
+        "SELECT table_name FROM information_schema.tables "
+        f"WHERE table_schema = {schema_filter} AND table_type = 'BASE TABLE'"
+    )
     for (t,) in cursor.fetchall():
         schema[t] = {"columns": {}, "primary_keys": [], "foreign_keys": []}
-    cursor.execute("SELECT table_name, column_name, data_type FROM information_schema.columns "
-                   f"WHERE table_schema = {schema_filter} ORDER BY table_name, ordinal_position")
+    cursor.execute(
+        "SELECT table_name, column_name, data_type FROM information_schema.columns "
+        f"WHERE table_schema = {schema_filter} ORDER BY table_name, ordinal_position"
+    )
     for t, c, typ in cursor.fetchall():
         if t in schema:
             schema[t]["columns"][c] = str(typ).upper()
@@ -129,14 +133,18 @@ def parse_mysql(params: Dict[str, Any], connect_timeout: float = 10.0) -> Dict[s
     try:
         cur = conn.cursor()
         schema = _information_schema(cur, "DATABASE()")
-        cur.execute("SELECT table_name, column_name FROM information_schema.key_column_usage "
-                    "WHERE constraint_name = 'PRIMARY' AND table_schema = DATABASE()")
+        cur.execute(
+            "SELECT table_name, column_name FROM information_schema.key_column_usage "
+            "WHERE constraint_name = 'PRIMARY' AND table_schema = DATABASE()"
+        )
         for t, c in cur.fetchall():
             if t in schema:
                 schema[t]["primary_keys"].append(c)
-        cur.execute("SELECT table_name, column_name, referenced_table_name, referenced_column_name "
-                    "FROM information_schema.key_column_usage "
-                    "WHERE referenced_table_name IS NOT NULL AND table_schema = DATABASE()")
+        cur.execute(
+            "SELECT table_name, column_name, referenced_table_name, referenced_column_name "
+            "FROM information_schema.key_column_usage "
+            "WHERE referenced_table_name IS NOT NULL AND table_schema = DATABASE()"
+        )
         for t, c, tt, tc in cur.fetchall():
             if t in schema:
                 schema[t]["foreign_keys"].append({"column": c, "target_table": tt, "target_column": tc})

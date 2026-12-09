@@ -38,12 +38,20 @@ class SQLErrorClassifier(ISQLClassifier):
 
     # ------------------------------------------------------------------ construction
     @classmethod
-    def from_base(cls, name_or_path: str, labels: Sequence[str] = MODEL_CLASSES, max_length: int = 256,
-                  device: str = "cpu", dropout: Optional[float] = None) -> "SQLErrorClassifier":
+    def from_base(
+        cls,
+        name_or_path: str,
+        labels: Sequence[str] = MODEL_CLASSES,
+        max_length: int = 256,
+        device: str = "cpu",
+        dropout: Optional[float] = None,
+    ) -> "SQLErrorClassifier":
         """A fresh classification head on top of a pretrained encoder (for training)."""
-        kwargs = {"num_labels": len(labels),
-                  "id2label": dict(enumerate(labels)),
-                  "label2id": {l: i for i, l in enumerate(labels)}}
+        kwargs = {
+            "num_labels": len(labels),
+            "id2label": dict(enumerate(labels)),
+            "label2id": {l: i for i, l in enumerate(labels)},
+        }
         if dropout is not None:
             kwargs.update(hidden_dropout_prob=dropout, attention_probs_dropout_prob=dropout)
         model = AutoModelForSequenceClassification.from_pretrained(name_or_path, **kwargs)
@@ -69,20 +77,23 @@ class SQLErrorClassifier(ISQLClassifier):
         (directory / LABEL_FILE).write_text(json.dumps(meta, indent=2))
 
     # ------------------------------------------------------------------ encoding
-    def encode(self, queries: Sequence[str], schemas: Sequence[Optional[DatabaseSchema]],
-               padding: bool = True) -> Dict[str, torch.Tensor]:
+    def encode(
+        self, queries: Sequence[str], schemas: Sequence[Optional[DatabaseSchema]], padding: bool = True
+    ) -> Dict[str, torch.Tensor]:
         texts = list(queries)
         pairs = [schema_text(q, s) for q, s in zip(queries, schemas)]
-        return self.tokenizer(texts, pairs, truncation="only_second", max_length=self.max_length,
-                              padding=padding, return_tensors="pt")
+        return self.tokenizer(
+            texts, pairs, truncation="only_second", max_length=self.max_length, padding=padding, return_tensors="pt"
+        )
 
     # ------------------------------------------------------------------ inference
     @torch.no_grad()
-    def predict_proba(self, queries: Sequence[str], schemas: Sequence[Optional[DatabaseSchema]],
-                      batch_size: int = 32) -> List[List[float]]:
+    def predict_proba(
+        self, queries: Sequence[str], schemas: Sequence[Optional[DatabaseSchema]], batch_size: int = 32
+    ) -> List[List[float]]:
         out: List[List[float]] = []
         for i in range(0, len(queries), batch_size):
-            enc = self.encode(queries[i:i + batch_size], schemas[i:i + batch_size])
+            enc = self.encode(queries[i : i + batch_size], schemas[i : i + batch_size])
             enc = {k: v.to(self.device) for k, v in enc.items()}
             logits = self.model(**enc).logits
             out.extend(torch.softmax(logits, dim=-1).cpu().tolist())
@@ -91,22 +102,29 @@ class SQLErrorClassifier(ISQLClassifier):
     def predict(self, query: str, schema: Optional[DatabaseSchema] = None) -> ModelPrediction:
         return self.predict_batch([query], [schema])[0]
 
-    def predict_batch(self, queries: Sequence[str], schemas: Sequence[Optional[DatabaseSchema]],
-                      batch_size: int = 32) -> List[ModelPrediction]:
+    def predict_batch(
+        self, queries: Sequence[str], schemas: Sequence[Optional[DatabaseSchema]], batch_size: int = 32
+    ) -> List[ModelPrediction]:
         preds = []
         for probs in self.predict_proba(queries, schemas, batch_size):
             best = max(range(len(probs)), key=probs.__getitem__)
-            preds.append(ModelPrediction(self.labels[best], float(probs[best]),
-                                         {l: float(p) for l, p in zip(self.labels, probs)}))
+            preds.append(
+                ModelPrediction(
+                    self.labels[best], float(probs[best]), {l: float(p) for l, p in zip(self.labels, probs)}
+                )
+            )
         return preds
 
-    def explain(self, query: str, schema: Optional[DatabaseSchema] = None, method: str = "gxi",
-                steps: int = 16) -> Dict:
+    def explain(
+        self, query: str, schema: Optional[DatabaseSchema] = None, method: str = "gxi", steps: int = 16
+    ) -> Dict:
         """Token attributions for the predicted class ("gxi" = gradient x input, "ig" = integrated gradients)."""
         from evaluation.explainability import integrated_gradients
+
         enc = self.encode([query], [schema])
-        return integrated_gradients(self.model, self.tokenizer, enc, self.labels, steps=steps,
-                                    device=self.device, method=method)
+        return integrated_gradients(
+            self.model, self.tokenizer, enc, self.labels, steps=steps, device=self.device, method=method
+        )
 
     @property
     def backbone(self) -> str:

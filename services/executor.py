@@ -50,13 +50,14 @@ class ExecutionPolicy:
 def _cell(value: Any) -> Any:
     if isinstance(value, bytes):
         return f"<blob {len(value)} bytes: {base64.b16encode(value[:16]).decode().lower()}{'…' if len(value) > 16 else ''}>"
-    if isinstance(value, float) and value != value:          # NaN is not valid JSON
+    if isinstance(value, float) and value != value:  # NaN is not valid JSON
         return None
     return value
 
 
 def _make_authorizer(policy: ExecutionPolicy, denial: Dict[str, Optional[str]]):
     """Read-only authorizer that also refuses reads the access policy forbids."""
+
     def authorizer(action, arg1, arg2, db_name, trigger_name):
         if action not in _ALLOWED_ACTIONS:
             return sqlite3.SQLITE_DENY
@@ -66,11 +67,17 @@ def _make_authorizer(policy: ExecutionPolicy, denial: Dict[str, Optional[str]]):
                 denial["reason"] = reason
                 return sqlite3.SQLITE_DENY
         return sqlite3.SQLITE_OK
+
     return authorizer
 
 
-def execute_readonly(db_path: Path, query: str, max_rows: int = 200, timeout_s: float = 5.0,
-                     access_policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def execute_readonly(
+    db_path: Path,
+    query: str,
+    max_rows: int = 200,
+    timeout_s: float = 5.0,
+    access_policy: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     sql = query.strip().rstrip(";").strip()
     if not sql:
         raise ExecutionError("Empty query.")
@@ -105,8 +112,12 @@ def execute_readonly(db_path: Path, query: str, max_rows: int = 200, timeout_s: 
         elapsed = (time.perf_counter() - start) * 1000
         truncated = len(rows) > max_rows
         rows = rows[:max_rows]
-        return {"columns": [d[0] for d in cur.description],
-                "rows": [[_cell(v) for v in r] for r in rows],
-                "row_count": len(rows), "truncated": truncated, "elapsed_ms": round(elapsed, 2)}
+        return {
+            "columns": [d[0] for d in cur.description],
+            "rows": [[_cell(v) for v in r] for r in rows],
+            "row_count": len(rows),
+            "truncated": truncated,
+            "elapsed_ms": round(elapsed, 2),
+        }
     finally:
         conn.close()

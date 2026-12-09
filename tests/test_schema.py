@@ -7,20 +7,32 @@ from analysis.schema import DatabaseSchema, normalize_type
 from data_pipeline.schema_parser import parse_ddl, parse_sqlite_file
 
 
-@pytest.mark.parametrize("raw,expected", [("INTEGER", "number"), ("varchar(20)", "text"), ("DECIMAL(10,2)", "number"),
-                                          ("TIMESTAMP", "time"), ("bool", "boolean"), ("", "other"),
-                                          ("number", "number"), ("BLOB", "other")])
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("INTEGER", "number"),
+        ("varchar(20)", "text"),
+        ("DECIMAL(10,2)", "number"),
+        ("TIMESTAMP", "time"),
+        ("bool", "boolean"),
+        ("", "other"),
+        ("number", "number"),
+        ("BLOB", "other"),
+    ],
+)
 def test_normalize_type(raw, expected):
     assert normalize_type(raw) == expected
 
 
 def test_from_dict_accepts_all_column_formats():
-    s = DatabaseSchema.from_dict({
-        "a": {"columns": {"id": "INT"}},
-        "b": {"columns": [{"name": "id", "type": "TEXT"}]},
-        "c": {"columns": ["x", "y"]},
-        "d": ["p", "q"],
-    })
+    s = DatabaseSchema.from_dict(
+        {
+            "a": {"columns": {"id": "INT"}},
+            "b": {"columns": [{"name": "id", "type": "TEXT"}]},
+            "c": {"columns": ["x", "y"]},
+            "d": ["p", "q"],
+        }
+    )
     assert s.column_type("a", "ID") == "number"
     assert s.column_type("b", "id") == "text"
     assert s.table("C").column_names == ["x", "y"]
@@ -41,8 +53,11 @@ def test_serialize_for_model_puts_mentioned_tables_first(schema):
 
 
 def test_parse_ddl_postgres_dialect():
-    s = parse_ddl("CREATE TABLE users (id SERIAL PRIMARY KEY, name VARCHAR(50));"
-                  "CREATE TABLE orders (id INT PRIMARY KEY, user_id INT REFERENCES users(id));", "postgres")
+    s = parse_ddl(
+        "CREATE TABLE users (id SERIAL PRIMARY KEY, name VARCHAR(50));"
+        "CREATE TABLE orders (id INT PRIMARY KEY, user_id INT REFERENCES users(id));",
+        "postgres",
+    )
     assert s["users"]["columns"] == {"id": "SERIAL", "name": "VARCHAR(50)"}
     assert s["orders"]["foreign_keys"] == [{"column": "user_id", "target_table": "users", "target_column": "id"}]
 
@@ -55,8 +70,9 @@ def test_parse_ddl_rejects_garbage():
 def test_parse_sqlite_file(tmp_path):
     path = tmp_path / "x.sqlite"
     conn = sqlite3.connect(path)
-    conn.executescript("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT); "
-                       "CREATE TABLE u (id INTEGER, t_id INTEGER REFERENCES t(id));")
+    conn.executescript(
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT); CREATE TABLE u (id INTEGER, t_id INTEGER REFERENCES t(id));"
+    )
     conn.close()
     s = parse_sqlite_file(str(path))
     assert s["t"]["primary_keys"] == ["id"]

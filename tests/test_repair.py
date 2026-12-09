@@ -25,8 +25,10 @@ CASES = [
     ("SELECT name FROM singer HAVING age > 30", "SELECT name FROM singer WHERE age > 30"),
     ("SELECSELECT * FROM singer HAVING age > 30", "SELECT * FROM singer WHERE age > 30"),
     ("SELECT name FROM singer HAVING agee > 30", "SELECT name FROM singer WHERE age > 30"),
-    ("SELECT country, name, count(*) FROM singer GROUP BY country",
-     "SELECT country, name, COUNT(*) FROM singer GROUP BY country, name"),
+    (
+        "SELECT country, name, count(*) FROM singer GROUP BY country",
+        "SELECT country, name, COUNT(*) FROM singer GROUP BY country, name",
+    ),
 ]
 
 
@@ -94,8 +96,17 @@ def test_unrepairable_is_reported_honestly(engine, schema):
     assert res.remaining_error == "DATATYPE_MISMATCH"
 
 
-@pytest.mark.parametrize("text,value", [("thirty", 30), ("twenty five", 25), ("forty-two", 42),
-                                        ("one hundred", 100), ("two thousand and ten", 2010), ("young", None)])
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("thirty", 30),
+        ("twenty five", 25),
+        ("forty-two", 42),
+        ("one hundred", 100),
+        ("two thousand and ten", 2010),
+        ("young", None),
+    ],
+)
 def test_words_to_number(text, value):
     assert words_to_number(text) == value
 
@@ -103,13 +114,21 @@ def test_words_to_number(text, value):
 def test_five_errors_in_one_query(engine, schema):
     res = engine.repair("SELEC name, count(*) FORM singr WHERE age > 'thirty'", schema)
     assert res.success, res.explanation
-    assert [s.error_class for s in res.steps] == ["SYNTAX_ERROR", "SYNTAX_ERROR", "UNKNOWN_TABLE",
-                                                  "DATATYPE_MISMATCH", "SEMANTIC_ERROR"]
+    assert [s.error_class for s in res.steps] == [
+        "SYNTAX_ERROR",
+        "SYNTAX_ERROR",
+        "UNKNOWN_TABLE",
+        "DATATYPE_MISMATCH",
+        "SEMANTIC_ERROR",
+    ]
     assert _norm(res.repaired_query) == _norm("SELECT name, COUNT(*) FROM singer WHERE age > 30 GROUP BY name")
 
 
-@pytest.mark.parametrize("typo_word,keyword", [("FORM", "FROM"), ("SELEC", "SELECT"), ("WHRE", "WHERE"),
-                                               ("GROPU", "GROUP"), ("ODER", "ORDER")])
+@pytest.mark.parametrize(
+    "typo_word,keyword",
+    [("FORM", "FROM"), ("SELEC", "SELECT"), ("WHRE", "WHERE"), ("GROPU", "GROUP"), ("ODER", "ORDER")],
+)
 def test_keyword_typos_use_edit_distance(typo_word, keyword):
     from repair.repair_engine import keyword_matches
+
     assert keyword_matches(typo_word)[0] == keyword

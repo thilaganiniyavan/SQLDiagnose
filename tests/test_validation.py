@@ -2,6 +2,7 @@
 
 Run with: .venv\Scripts\python.exe -m pytest tests/test_validation.py -q -s
 """
+
 import time
 from fastapi.testclient import TestClient
 
@@ -10,11 +11,13 @@ def _make_client(tmp_path, monkeypatch, **api_overrides):
     """Build a client with the app lifespan started (required for state.ctx)."""
     monkeypatch.setenv("SQLDIAGNOSE_CLIENT_SECRET", "validation-secret")
     from deployment.api.main import create_app, load_config
+
     examples = tmp_path / "examples"
     (examples / "concert_singer").mkdir(parents=True, exist_ok=True)
     cfg = load_config()
     cfg["api"].update(
-        generator="", load_generator_on_startup=False,
+        generator="",
+        load_generator_on_startup=False,
         workspace_dir=str(tmp_path / "ws"),
         frontend_dist=str(tmp_path / "dist"),
         example_db_dir=str(examples),
@@ -27,6 +30,7 @@ def _make_client(tmp_path, monkeypatch, **api_overrides):
 # ---------------------------------------------------------------- 1. Rate limiter class
 def test_rate_limiter_direct():
     from deployment.api.main import RateLimiter
+
     limiter = RateLimiter(requests_per_window=2, window_s=60)
     assert limiter.allow("k") is True
     assert limiter.allow("k") is True
@@ -38,6 +42,7 @@ def test_rate_limiter_direct():
 # ---------------------------------------------------------------- 1b. Rate limit middleware
 def test_rate_limit_middleware(tmp_path, monkeypatch):
     from deployment.api import main as m
+
     monkeypatch.setattr(m, "_API_RATE_LIMITER", m.RateLimiter(requests_per_window=2, window_s=60))
     with _make_client(tmp_path, monkeypatch) as c:
         q = '{"query": "SELECT 1", "db_id": "concert_singer"}'
@@ -73,6 +78,7 @@ def test_session_ttl_expiry(tmp_path, monkeypatch):
 # ---------------------------------------------------------------- 4. Inline schema cap
 def test_inline_schema_cap(tmp_path, monkeypatch):
     from tests.conftest import sign_client_id
+
     with _make_client(tmp_path, monkeypatch) as c:
         h = {"X-Client-Id": "v-client", "X-Client-Token": sign_client_id("v-client", "validation-secret")}
         big = {f"t{i}": {"columns": {"c": "INTEGER"}, "primary_keys": []} for i in range(201)}
@@ -85,14 +91,21 @@ def test_inline_schema_cap(tmp_path, monkeypatch):
 def test_batch_events_ownership(tmp_path, monkeypatch):
     from tests.conftest import sign_client_id
     from deployment.api import main as m
+
     # The middleware limiter is module-level and shared by every test in the suite, and all
     # TestClient traffic shares one key, so an unrelated test can exhaust the budget and turn
     # this request into a 429. Give this test its own budget so the ownership check is what
     # the assertion actually exercises.
     monkeypatch.setattr(m, "_API_RATE_LIMITER", m.RateLimiter(requests_per_window=50, window_s=60))
     with _make_client(tmp_path, monkeypatch) as c:
-        h1 = {"X-Client-Id": "owner-client-01", "X-Client-Token": sign_client_id("owner-client-01", "validation-secret")}
-        h2 = {"X-Client-Id": "attacker-client", "X-Client-Token": sign_client_id("attacker-client", "validation-secret")}
+        h1 = {
+            "X-Client-Id": "owner-client-01",
+            "X-Client-Token": sign_client_id("owner-client-01", "validation-secret"),
+        }
+        h2 = {
+            "X-Client-Id": "attacker-client",
+            "X-Client-Token": sign_client_id("attacker-client", "validation-secret"),
+        }
         r = c.post("/api/v1/batch/async", headers=h1, json={"queries": ["SELECT 1"], "db_id": "concert_singer"})
         assert r.status_code == 200, r.text
         bid = r.json()["batch_id"]
@@ -104,11 +117,14 @@ def test_batch_events_ownership(tmp_path, monkeypatch):
 # ---------------------------------------------------------------- 6. Upload disk quota
 def test_upload_quota(tmp_path, monkeypatch):
     from deployment.api import routes
+
     monkeypatch.setattr(routes, "MAX_WORKSPACE_BYTES", 10)  # imported by value into routes
     from tests.conftest import sign_client_id
+
     with _make_client(tmp_path, monkeypatch) as c:
         # build a real SQLite file so the upload passes format validation and reaches the quota check
         import sqlite3
+
         dbfile = tmp_path / "real.sqlite"
         conn = sqlite3.connect(dbfile)
         conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)")
@@ -116,9 +132,12 @@ def test_upload_quota(tmp_path, monkeypatch):
         conn.close()
         data = dbfile.read_bytes()
         h = {"X-Client-Id": "quota-client", "X-Client-Token": sign_client_id("quota-client", "validation-secret")}
-        r = c.post("/api/v1/workspace/schemas/sqlite", headers=h,
-                   files={"file": ("x.sqlite", data, "application/octet-stream")},
-                   data={"name": "x", "keep_database": "true"})
+        r = c.post(
+            "/api/v1/workspace/schemas/sqlite",
+            headers=h,
+            files={"file": ("x.sqlite", data, "application/octet-stream")},
+            data={"name": "x", "keep_database": "true"},
+        )
         assert r.status_code == 413, f"expected 413, got {r.status_code}: {r.text}"
     print("[OK] upload quota: over-limit upload -> 413")
 
@@ -126,6 +145,7 @@ def test_upload_quota(tmp_path, monkeypatch):
 # ---------------------------------------------------------------- 7. Persistent job queue
 def test_job_queue_restart_resilience(tmp_path):
     from services.jobs import JobQueue
+
     db = tmp_path / "jobs.sqlite"
     q1 = JobQueue(db_path=db, handlers={"echo": lambda meta, owner: (lambda job: "done")})
     j = q1.submit("echo", lambda job: "done", owner="u", question="test")
@@ -135,6 +155,7 @@ def test_job_queue_restart_resilience(tmp_path):
         time.sleep(0.05)
     assert j.status == "done"
     import sqlite3
+
     rows = sqlite3.connect(db).execute("SELECT id, status FROM jobs WHERE id=?", (j.id,)).fetchall()
     assert rows == [(j.id, "done")], rows
     q2 = JobQueue(db_path=db, handlers={"echo": lambda meta, owner: (lambda job: "resumed")})

@@ -34,7 +34,8 @@ class SpiderCorpus:
         self.root = Path(root)
         if not (self.root / "tables.json").exists():
             raise FileNotFoundError(
-                f"Spider not found under {self.root}. Run `python -m data_pipeline.build_dataset --download`.")
+                f"Spider not found under {self.root}. Run `python -m data_pipeline.build_dataset --download`."
+            )
         self._tables = {e["db_id"]: e for e in json.loads((self.root / "tables.json").read_text())}
         self._schemas: Dict[str, DatabaseSchema] = {}
 

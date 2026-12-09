@@ -26,7 +26,7 @@ def _attributions(model, input_ids, attention_mask, target: int, method: str, st
     if method == "gxi":
         x = inputs.clone().requires_grad_(True)
         score = model(inputs_embeds=x, attention_mask=attention_mask).logits[0, target]
-        grad, = torch.autograd.grad(score, x)
+        (grad,) = torch.autograd.grad(score, x)
         return (grad * inputs).sum(-1)[0]
     pad_id = getattr(model.config, "pad_token_id", None) or 1
     baseline_ids = torch.where(attention_mask.bool(), torch.full_like(input_ids, pad_id), input_ids)
@@ -40,7 +40,7 @@ def _attributions(model, input_ids, attention_mask, target: int, method: str, st
     path = (baseline + alphas * (inputs - baseline)).detach().requires_grad_(True)
     mask = attention_mask.expand(steps, -1)
     scores = model(inputs_embeds=path, attention_mask=mask).logits[:, target].sum()
-    grads, = torch.autograd.grad(scores, path)
+    (grads,) = torch.autograd.grad(scores, path)
     return (grads.mean(0, keepdim=True) * (inputs - baseline)).sum(-1)[0]
 
 
@@ -50,8 +50,13 @@ def _merge_pieces(tokenizer, ids: Sequence[int], scores: Sequence[float]) -> Lis
     for tid, s in zip(ids, scores):
         piece = tokenizer.convert_ids_to_tokens(int(tid))
         text = tokenizer.convert_tokens_to_string([piece])
-        starts_word = piece.startswith("Ġ") or piece.startswith("▁") or not words or not text[:1].isalnum() \
+        starts_word = (
+            piece.startswith("Ġ")
+            or piece.startswith("▁")
+            or not words
+            or not text[:1].isalnum()
             or not words[-1][0][-1:].isalnum()
+        )
         if starts_word:
             words.append((text.strip(), s))
         else:
@@ -60,8 +65,16 @@ def _merge_pieces(tokenizer, ids: Sequence[int], scores: Sequence[float]) -> Lis
     return [(w, s) for w, s in words if w]
 
 
-def integrated_gradients(model, tokenizer, encoding: Dict[str, torch.Tensor], labels: Sequence[str],
-                         steps: int = 32, device="cpu", method: str = "ig", target: int = None) -> Dict:
+def integrated_gradients(
+    model,
+    tokenizer,
+    encoding: Dict[str, torch.Tensor],
+    labels: Sequence[str],
+    steps: int = 32,
+    device="cpu",
+    method: str = "ig",
+    target: int = None,
+) -> Dict:
     model.eval()
     input_ids = encoding["input_ids"].to(device)
     attention_mask = encoding["attention_mask"].to(device)
@@ -82,8 +95,10 @@ def integrated_gradients(model, tokenizer, encoding: Dict[str, torch.Tensor], la
     total = float(scores[:n].abs().sum()) or 1.0
 
     def seg(idx):
-        return [{"token": w, "score": round(s / total, 5)}
-                for w, s in _merge_pieces(tokenizer, [ids[i] for i in idx], [float(scores[i]) for i in idx])]
+        return [
+            {"token": w, "score": round(s / total, 5)}
+            for w, s in _merge_pieces(tokenizer, [ids[i] for i in idx], [float(scores[i]) for i in idx])
+        ]
 
     return {
         "target_class": labels[target],
@@ -96,6 +111,7 @@ def integrated_gradients(model, tokenizer, encoding: Dict[str, torch.Tensor], la
 
 def plot_token_attributions(tokens: List[Dict], title: str, path: Path) -> None:
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 

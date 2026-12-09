@@ -29,7 +29,7 @@ CLASS_DESCRIPTIONS: Dict[str, str] = {
     "AMBIGUOUS_REFERENCE": "A column or alias reference could resolve to more than one table.",
     "PERMISSION_DENIED": "The query touches a table or column that the access policy restricts.",
     "SEMANTIC_ERROR": "The query is grammatical but logically invalid (aggregate misuse, GROUP BY violations, "
-                      "NULL comparison with '=', missing join condition, column-count mismatch, ...).",
+    "NULL comparison with '=', missing join condition, column-count mismatch, ...).",
 }
 
 # PERMISSION_DENIED cannot be inferred from query text, so it is decided by the

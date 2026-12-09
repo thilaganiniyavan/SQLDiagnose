@@ -28,8 +28,12 @@ class SchemaRegistry:
     def raw(self, db_id: str) -> Optional[Dict]:
         return self._raw.get(db_id)
 
-    def resolve(self, schema: Optional[Dict[str, Any]] = None, db_id: Optional[str] = None,
-                access_policy: Optional[Dict[str, Any]] = None) -> Optional[DatabaseSchema]:
+    def resolve(
+        self,
+        schema: Optional[Dict[str, Any]] = None,
+        db_id: Optional[str] = None,
+        access_policy: Optional[Dict[str, Any]] = None,
+    ) -> Optional[DatabaseSchema]:
         """An explicit schema wins over a named one; an access policy is attached to either."""
         if schema:
             return DatabaseSchema.from_dict(schema, "request", access_policy)
