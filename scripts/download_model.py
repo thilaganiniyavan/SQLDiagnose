@@ -12,8 +12,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE_URL = ("https://github.com/thilaganiniyavan/SQLDiagnose/releases/download/"
-               "v1.0/sqldiagnose-classifier.zip")
+RELEASE_URL = "https://github.com/thilaganiniyavan/SQLDiagnose/releases/download/v1.0/sqldiagnose-classifier.zip"
 SHA256 = "abbcaa8bf0a747b66e9846a2ace0cd5f008d970b05584e32a9b71cbbbd42a2b9"
 TARGET = ROOT / "models" / "checkpoints" / "codeberta-small-ft"
 
@@ -25,10 +24,11 @@ def download(url: str, dest: Path) -> None:
         if total > 0:
             done = min(blocks * block_size, total)
             pct = int(100 * done / total)
-            if pct != last[0]:                       # redraw only when the percentage changes
+            if pct != last[0]:  # redraw only when the percentage changes
                 last[0] = pct
                 sys.stdout.write(f"\r  {done / 1e6:6.1f} / {total / 1e6:.1f} MB ({pct}%)")
                 sys.stdout.flush()
+
     urllib.request.urlretrieve(url, dest, reporthook=progress)
     print()
 

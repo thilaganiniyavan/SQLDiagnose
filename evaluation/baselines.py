@@ -3,7 +3,7 @@
 # "query || schema" input the transformer sees.
 
 import time
-from typing import Dict, List, Sequence
+from typing import Sequence
 
 import numpy as np
 from scipy.sparse import hstack
@@ -15,10 +15,16 @@ class TfidfBaseline:
     name = "TF-IDF + LogReg"
 
     def __init__(self, C: float = 4.0, seed: int = 42):
-        self.word = TfidfVectorizer(token_pattern=r"[A-Za-z_]+|\d+|[^\sA-Za-z_\d]", ngram_range=(1, 3),
-                                    min_df=2, sublinear_tf=True, lowercase=True)
-        self.char = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), min_df=3, sublinear_tf=True,
-                                    max_features=200_000)
+        self.word = TfidfVectorizer(
+            token_pattern=r"[A-Za-z_]+|\d+|[^\sA-Za-z_\d]",
+            ngram_range=(1, 3),
+            min_df=2,
+            sublinear_tf=True,
+            lowercase=True,
+        )
+        self.char = TfidfVectorizer(
+            analyzer="char_wb", ngram_range=(2, 5), min_df=3, sublinear_tf=True, max_features=200_000
+        )
         self.clf = LogisticRegression(C=C, max_iter=3000, random_state=seed)
         self.train_seconds = 0.0
 

@@ -16,8 +16,10 @@ class AccessPolicy(BaseModel):
 
 class SchemaContext(BaseModel):
     """An inline schema, a saved workspace schema or a bundled example database (in that order of precedence)."""
+
     database_schema: Optional[Dict[str, Any]] = Field(
-        None, description='{"table": {"columns": {"col": "TYPE"}, "primary_keys": [...], "foreign_keys": [...]}}')
+        None, description='{"table": {"columns": {"col": "TYPE"}, "primary_keys": [...], "foreign_keys": [...]}}'
+    )
     db_id: Optional[str] = Field(None, description="Name of a bundled example database (see GET /schemas)")
     schema_id: Optional[str] = Field(None, max_length=64, description="Id of a saved workspace schema")
     access_policy: Optional[AccessPolicy] = None
@@ -36,6 +38,7 @@ class RepairRequest(SchemaContext):
 
 class AnalyzeRequest(SchemaContext):
     """Diagnosis and, when the query is wrong, a verified repair in one call."""
+
     query: str = Field(..., min_length=1, max_length=MAX_QUERY_CHARS)
     explain: bool = False
     explain_method: Literal["gxi", "ig"] = "gxi"
@@ -47,6 +50,11 @@ class ExecuteRequest(BaseModel):
     db_id: Optional[str] = None
     schema_id: Optional[str] = Field(None, max_length=64)
     max_rows: int = Field(200, ge=1, le=1000)
+    access_policy: Optional[AccessPolicy] = Field(
+        None,
+        description="Policy enforced while the query runs. The policy stored with a saved "
+        "schema is always applied as well; this one can only restrict further.",
+    )
 
 
 class BatchRequest(SchemaContext):
@@ -81,7 +89,10 @@ class ParseDDLRequest(BaseModel):
 class ParseLiveRequest(BaseModel):
     engine: Literal["postgresql", "mysql"]
     connection: Dict[str, Any] = Field(
-        ..., description='postgresql: {"dsn": "dbname=... user=..."}; mysql: {"host":..,"user":..,"password":..,"database":..}')
+        ...,
+        description='postgresql: {"dsn": "dbname=... user=..."}; mysql: {"host":..,"user":..,"password":..,"database":..}',
+    )
+    connect_timeout_s: float = Field(10.0, ge=1.0, le=300.0, description="Seconds to wait for the connection.")
 
 
 class DiagnosisResponse(BaseModel):

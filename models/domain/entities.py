@@ -9,10 +9,11 @@ from typing import Dict, List, Optional
 @dataclass
 class Issue:
     """A single problem found in a query."""
+
     error_class: str
     message: str
-    token: Optional[str] = None          # offending identifier / token, when known
-    source: str = "analyzer"             # "engine" (SQLite compiler), "static" (AST rule) or "policy"
+    token: Optional[str] = None  # offending identifier / token, when known
+    source: str = "analyzer"  # "engine" (SQLite compiler), "static" (AST rule) or "policy"
 
     def to_dict(self) -> Dict:
         return asdict(self)
@@ -21,10 +22,11 @@ class Issue:
 @dataclass
 class AnalysisResult:
     """Deterministic verdict produced by the SQL analyzer."""
+
     error_class: str
     issues: List[Issue] = field(default_factory=list)
-    engine_error: Optional[str] = None   # raw SQLite compiler message, if any
-    schema_checked: bool = True          # False when no schema was available
+    engine_error: Optional[str] = None  # raw SQLite compiler message, if any
+    schema_checked: bool = True  # False when no schema was available
 
     @property
     def is_error(self) -> bool:
@@ -43,6 +45,7 @@ class AnalysisResult:
 @dataclass
 class ModelPrediction:
     """Output of the neural classifier."""
+
     error_class: str
     confidence: float
     probabilities: Dict[str, float]
@@ -54,10 +57,11 @@ class ModelPrediction:
 @dataclass
 class Diagnosis:
     """Final answer for one query, fusing the analyzer and the model."""
+
     query: str
     error_class: str
     confidence: float
-    decided_by: str                      # "analyzer", "model" or "analyzer+model"
+    decided_by: str  # "analyzer", "model" or "analyzer+model"
     analysis: Optional[AnalysisResult] = None
     model: Optional[ModelPrediction] = None
     notes: List[str] = field(default_factory=list)
@@ -91,8 +95,8 @@ class RepairStep:
 class RepairResult:
     original_query: str
     repaired_query: Optional[str]
-    success: bool                         # True when the repaired query passes the analyzer
-    remaining_error: Optional[str]        # error class still present after repair (None if clean)
+    success: bool  # True when the repaired query passes the analyzer
+    remaining_error: Optional[str]  # error class still present after repair (None if clean)
     steps: List[RepairStep] = field(default_factory=list)
     explanation: str = ""
 

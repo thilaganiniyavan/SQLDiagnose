@@ -74,25 +74,29 @@ def parse_ddl(ddl: str, dialect: str = "sqlite") -> Dict[str, Any]:
 
 def _information_schema(cursor, schema_filter: str) -> Dict[str, Any]:
     schema: Dict[str, Any] = {}
-    cursor.execute("SELECT table_name FROM information_schema.tables "
-                   f"WHERE table_schema = {schema_filter} AND table_type = 'BASE TABLE'")
+    cursor.execute(
+        "SELECT table_name FROM information_schema.tables "
+        f"WHERE table_schema = {schema_filter} AND table_type = 'BASE TABLE'"
+    )
     for (t,) in cursor.fetchall():
         schema[t] = {"columns": {}, "primary_keys": [], "foreign_keys": []}
-    cursor.execute("SELECT table_name, column_name, data_type FROM information_schema.columns "
-                   f"WHERE table_schema = {schema_filter} ORDER BY table_name, ordinal_position")
+    cursor.execute(
+        "SELECT table_name, column_name, data_type FROM information_schema.columns "
+        f"WHERE table_schema = {schema_filter} ORDER BY table_name, ordinal_position"
+    )
     for t, c, typ in cursor.fetchall():
         if t in schema:
             schema[t]["columns"][c] = str(typ).upper()
     return schema
 
 
-def parse_postgresql(conn_string: str) -> Dict[str, Any]:
+def parse_postgresql(conn_string: str, connect_timeout: float = 10.0) -> Dict[str, Any]:
     """conn_string: libpq format, e.g. 'dbname=shop user=postgres password=... host=localhost'."""
     try:
         import psycopg2
     except ImportError as e:
         raise RuntimeError("PostgreSQL support needs `pip install psycopg2-binary`.") from e
-    conn = psycopg2.connect(conn_string)
+    conn = psycopg2.connect(conn_string, connect_timeout=connect_timeout)
     try:
         cur = conn.cursor()
         schema = _information_schema(cur, "'public'")
@@ -119,24 +123,28 @@ def parse_postgresql(conn_string: str) -> Dict[str, Any]:
         conn.close()
 
 
-def parse_mysql(params: Dict[str, Any]) -> Dict[str, Any]:
+def parse_mysql(params: Dict[str, Any], connect_timeout: float = 10.0) -> Dict[str, Any]:
     """params: keyword arguments for pymysql.connect (host, user, password, database, port)."""
     try:
         import pymysql
     except ImportError as e:
         raise RuntimeError("MySQL support needs `pip install pymysql`.") from e
-    conn = pymysql.connect(**params)
+    conn = pymysql.connect(connect_timeout=connect_timeout, **params)
     try:
         cur = conn.cursor()
         schema = _information_schema(cur, "DATABASE()")
-        cur.execute("SELECT table_name, column_name FROM information_schema.key_column_usage "
-                    "WHERE constraint_name = 'PRIMARY' AND table_schema = DATABASE()")
+        cur.execute(
+            "SELECT table_name, column_name FROM information_schema.key_column_usage "
+            "WHERE constraint_name = 'PRIMARY' AND table_schema = DATABASE()"
+        )
         for t, c in cur.fetchall():
             if t in schema:
                 schema[t]["primary_keys"].append(c)
-        cur.execute("SELECT table_name, column_name, referenced_table_name, referenced_column_name "
-                    "FROM information_schema.key_column_usage "
-                    "WHERE referenced_table_name IS NOT NULL AND table_schema = DATABASE()")
+        cur.execute(
+            "SELECT table_name, column_name, referenced_table_name, referenced_column_name "
+            "FROM information_schema.key_column_usage "
+            "WHERE referenced_table_name IS NOT NULL AND table_schema = DATABASE()"
+        )
         for t, c, tt, tc in cur.fetchall():
             if t in schema:
                 schema[t]["foreign_keys"].append({"column": c, "target_table": tt, "target_column": tc})

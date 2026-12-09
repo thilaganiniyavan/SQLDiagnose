@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+title: SQLDiagnose
+message: >-
+  SQLDiagnose: diagnose, explain and repair SQL queries with a verified analyzer,
+  a repair engine and optional language models.
+type: software
+authors:
+  - given-names: SQLDiagnose
+    family-names: Contributors
+repository-code: https://github.com/thilaganiniyavan/SQLDiagnose
+url: https://github.com/thilaganiniyavan/SQLDiagnose
+license: MIT
+version: 2.1.0
+date-released: 2026-11-18
+keywords:
+  - sql
+  - diagnostics
+  - repair
+  - nlp2sql
+  - fastapi

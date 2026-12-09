@@ -18,7 +18,7 @@ api:
   load_generator_on_startup: false   # otherwise loaded on the first NL->SQL request
   max_batch: 500
   max_pending_jobs: 20               # queued NL->SQL requests before the API answers 429
-  enable_live_schema_parsing: true   # POST /schemas/parse-live connects to PostgreSQL/MySQL; disable when exposed publicly
+  enable_live_schema_parsing: false   # POST /schemas/parse-live connects to PostgreSQL/MySQL; enable only for trusted deployments
 
   workspace_dir: "data/workspace"    # history and saved schemas (SQLite) + uploaded SQLite files
   max_upload_mb: 100                 # largest SQLite file kept in the workspace

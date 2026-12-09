@@ -32,7 +32,7 @@ test.describe('Diagnose & repair', () => {
     await page.getByRole('button', { name: 'Analyze', exact: true }).click()
 
     await expect(page.getByRole('heading', { level: 2, name: 'Syntax error' })).toBeVisible()
-    await expect(page.getByText('Verified fix')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Verified fix' })).toBeVisible()
     await expect(page.getByText('Repaired query', { exact: true })).toBeVisible()
     await expect(page.getByLabel('Changes made by the repair')).toContainText('FROM')
 
@@ -118,7 +118,7 @@ test('import a schema from CREATE TABLE statements and use it', async ({ page })
   await setQuery(page, 'SELECT name, salary FROM employee')
   await page.getByRole('button', { name: 'Analyze', exact: true }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Unknown table' })).toBeVisible()
-  await expect(page.getByText('Verified fix')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Verified fix' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Run repaired query' })).toBeDisabled()
 
   // restrict a column from the schema panel

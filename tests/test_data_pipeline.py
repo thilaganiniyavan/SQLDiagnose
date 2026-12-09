@@ -59,7 +59,9 @@ def test_surface_augmentation_preserves_label(analyzer, schema):
 
 @needs_data
 def test_processed_dataset_integrity(analyzer):
-    schemas = {k: DatabaseSchema.from_dict(v, k) for k, v in json.loads((DATA_DIR / "schemas.json").read_text()).items()}
+    schemas = {
+        k: DatabaseSchema.from_dict(v, k) for k, v in json.loads((DATA_DIR / "schemas.json").read_text()).items()
+    }
     splits = {}
     for name in ("train", "validation", "test"):
         with open(DATA_DIR / f"{name}.jsonl") as f:
@@ -84,7 +86,9 @@ def test_processed_dataset_integrity(analyzer):
 
 @needs_data
 def test_permission_set_matches_policies(analyzer):
-    schemas = {k: DatabaseSchema.from_dict(v, k) for k, v in json.loads((DATA_DIR / "schemas.json").read_text()).items()}
+    schemas = {
+        k: DatabaseSchema.from_dict(v, k) for k, v in json.loads((DATA_DIR / "schemas.json").read_text()).items()
+    }
     with open(DATA_DIR / "permission_test.jsonl") as f:
         rows = [json.loads(l) for l in f]
     assert rows

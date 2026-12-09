@@ -12,17 +12,61 @@ from typing import Callable, Dict, List, Optional, Tuple
 from analysis.schema import NUMBER, TEXT, DatabaseSchema
 from .sql_text import AGGREGATES, CLAUSE_TYPES, COMPARISON_TYPES, NAME_TYPES, SQLText, Tok
 
-MutationResult = Optional[Tuple[str, str]]         # (mutated sql, human readable description)
+MutationResult = Optional[Tuple[str, str]]  # (mutated sql, human readable description)
 Mutation = Callable[[SQLText, DatabaseSchema, random.Random, "SQLMutator"], MutationResult]
 
 _KEYBOARD = {
-    "a": "sqwz", "b": "vghn", "c": "xdfv", "d": "serfcx", "e": "wsdr", "f": "drtgvc", "g": "ftyhbv",
-    "h": "gyujnb", "i": "ujko", "j": "huikmn", "k": "jiolm", "l": "kop", "m": "njk", "n": "bhjm",
-    "o": "iklp", "p": "ol", "q": "wa", "r": "edft", "s": "awedxz", "t": "rfgy", "u": "yhji",
-    "v": "cfgb", "w": "qase", "x": "zsdc", "y": "tghu", "z": "asx",
+    "a": "sqwz",
+    "b": "vghn",
+    "c": "xdfv",
+    "d": "serfcx",
+    "e": "wsdr",
+    "f": "drtgvc",
+    "g": "ftyhbv",
+    "h": "gyujnb",
+    "i": "ujko",
+    "j": "huikmn",
+    "k": "jiolm",
+    "l": "kop",
+    "m": "njk",
+    "n": "bhjm",
+    "o": "iklp",
+    "p": "ol",
+    "q": "wa",
+    "r": "edft",
+    "s": "awedxz",
+    "t": "rfgy",
+    "u": "yhji",
+    "v": "cfgb",
+    "w": "qase",
+    "x": "zsdc",
+    "y": "tghu",
+    "z": "asx",
 }
-_WORDS = ["high", "low", "young", "old", "unknown", "none", "many", "ten", "twenty", "large", "small",
-          "recent", "yes", "no", "N/A", "abc", "top", "first", "last", "big", "cheap", "expensive"]
+_WORDS = [
+    "high",
+    "low",
+    "young",
+    "old",
+    "unknown",
+    "none",
+    "many",
+    "ten",
+    "twenty",
+    "large",
+    "small",
+    "recent",
+    "yes",
+    "no",
+    "N/A",
+    "abc",
+    "top",
+    "first",
+    "last",
+    "big",
+    "cheap",
+    "expensive",
+]
 _AFFIXES = [("tbl_", ""), ("", "_table"), ("", "_info"), ("", "_data"), ("", "_list"), ("", "s_tbl")]
 _FUNC_TYPOS = {
     "count": ["cnt", "counts", "coun", "count_all", "number"],
@@ -42,9 +86,9 @@ def typo(word: str, rng: random.Random) -> str:
         i = rng.randrange(1, len(word))
         op = rng.choice(["delete", "swap", "double", "neighbour"])
         if op == "delete":
-            w = word[:i] + word[i + 1:]
+            w = word[:i] + word[i + 1 :]
         elif op == "swap" and i < len(word) - 1:
-            w = word[:i] + word[i + 1] + word[i] + word[i + 2:]
+            w = word[:i] + word[i + 1] + word[i] + word[i + 2 :]
         elif op == "double":
             w = word[:i] + word[i] + word[i:]
         else:
@@ -52,7 +96,7 @@ def typo(word: str, rng: random.Random) -> str:
             if ch not in _KEYBOARD:
                 continue
             rep = rng.choice(_KEYBOARD[ch])
-            w = word[:i] + (rep.upper() if word[i].isupper() else rep) + word[i + 1:]
+            w = word[:i] + (rep.upper() if word[i].isupper() else rep) + word[i + 1 :]
         if w != word and w.lower() != word.lower():
             return w
     return word + "s"
@@ -77,7 +121,9 @@ def column_variant(name: str, table: str, rng: random.Random) -> str:
         lambda: toggle_plural(name),
         lambda: name.replace("_", "") if "_" in name else f"{table.lower()}_{name}",
         lambda: name.split("_")[-1] + "_" + name.split("_")[0] if "_" in name else name + "_name",
-        lambda: {"id": "identifier", "name": "full_name", "age": "years", "date": "day"}.get(name.lower(), typo(name, rng)),
+        lambda: {"id": "identifier", "name": "full_name", "age": "years", "date": "day"}.get(
+            name.lower(), typo(name, rng)
+        ),
     ]
     return rng.choice(choices)()
 
@@ -91,7 +137,7 @@ def _quote_like(tok: Tok, sql: str, value: str) -> str:
 
 # ---------------------------------------------------------------------- mutations: SYNTAX_ERROR
 def syn_drop_comma(st: SQLText, schema, rng, m) -> MutationResult:
-    commas = [t for t in st.of_type("COMMA")]
+    commas = list(st.of_type("COMMA"))
     if not commas:
         return None
     t = rng.choice(commas)
@@ -151,7 +197,12 @@ def syn_dangling_operator(st: SQLText, schema, rng, m) -> MutationResult:
     options = []
     if where:
         w = rng.choice(where)
-        options.append(([st.insert_after(w, " " + rng.choice(["AND", "OR"]))], f"Put a dangling AND/OR right after {w.text.upper()}"))
+        options.append(
+            (
+                [st.insert_after(w, " " + rng.choice(["AND", "OR"]))],
+                f"Put a dangling AND/OR right after {w.text.upper()}",
+            )
+        )
     if comps:
         c = rng.choice(comps)
         nxt = st.next(c)
@@ -181,16 +232,17 @@ def syn_clause_order(st: SQLText, schema, rng, m) -> MutationResult:
         return None
     w = wheres[0]
     end = st.clause_end(w)
-    later = [t for t in st.tokens[end.index + 1:] if t.depth == 0 and t.type in ("GROUP_BY", "ORDER_BY")]
+    later = [t for t in st.tokens[end.index + 1 :] if t.depth == 0 and t.type in ("GROUP_BY", "ORDER_BY")]
     if not later:
         return None
     target = st.clause_end(later[0])
-    clause = st.sql[w.start:end.end]
+    clause = st.sql[w.start : end.end]
     start, stop = w.start, end.end
     while stop < len(st.sql) and st.sql[stop] == " ":
         stop += 1
-    return st.apply([(start, stop, ""), (target.end, target.end, " " + clause)]), \
-        f"Moved the WHERE clause after {later[0].text.upper()}"
+    return st.apply(
+        [(start, stop, ""), (target.end, target.end, " " + clause)]
+    ), f"Moved the WHERE clause after {later[0].text.upper()}"
 
 
 def syn_duplicate_keyword(st: SQLText, schema, rng, m) -> MutationResult:
@@ -220,9 +272,17 @@ def tab_rename(st: SQLText, schema, rng, m) -> MutationResult:
     if schema.has_table(new):
         return None
     # all references of this table name (not aliases) are renamed consistently
-    edits = [st.replace_token(t, new) for t in st.tokens if t.type in NAME_TYPES and t.lower == tok.lower
-             and (st.prev(t) is None or st.prev(t).type in ("FROM", "JOIN", "COMMA")
-                  or (st.next(t) is not None and st.next(t).type == "DOT"))]
+    edits = [
+        st.replace_token(t, new)
+        for t in st.tokens
+        if t.type in NAME_TYPES
+        and t.lower == tok.lower
+        and (
+            st.prev(t) is None
+            or st.prev(t).type in ("FROM", "JOIN", "COMMA")
+            or (st.next(t) is not None and st.next(t).type == "DOT")
+        )
+    ]
     return st.apply(edits), f"Table '{new}' ({how} '{tok.text}')"
 
 
@@ -236,8 +296,13 @@ def col_rename(st: SQLText, schema, rng, m) -> MutationResult:
     if r < 0.6:
         new, how = column_variant(tok.text, table, rng), "misspelled/variant of"
     elif r < 0.85:
-        others = [c for t in schema.tables.values() if t.name != table for c in t.column_names
-                  if not schema.table(table).column(c)]
+        others = [
+            c
+            for t in schema.tables.values()
+            if t.name != table
+            for c in t.column_names
+            if not schema.table(table).column(c)
+        ]
         if not others:
             return None
         new, how = rng.choice(others), "column of another table instead of"
@@ -254,7 +319,7 @@ def col_rename(st: SQLText, schema, rng, m) -> MutationResult:
 def _comparisons(st: SQLText, schema) -> List[Tuple[Tok, Tok, str, str]]:
     """(column token, value token, resolved table, column type) for `col <op> literal` patterns."""
     out = []
-    for q, col, table in st.column_refs(schema):
+    for _q, col, table in st.column_refs(schema):
         op = st.next(col)
         if op is None or op.type not in COMPARISON_TYPES:
             continue
@@ -269,10 +334,12 @@ def _comparisons(st: SQLText, schema) -> List[Tuple[Tok, Tok, str, str]]:
 def dt_literal(st: SQLText, schema, rng, m) -> MutationResult:
     options = []
     strings = {t.index for t in st.string_literals(schema)}
-    for col, val, table, ctype in _comparisons(st, schema):
+    for col, val, _table, ctype in _comparisons(st, schema):
         if ctype == NUMBER and val.type == "NUMBER":
             word = m.text_value(rng).replace("'", "''")
-            options.append(([st.replace_token(val, f"'{word}'")], f"Compared numeric column '{col.text}' with the text '{word}'"))
+            options.append(
+                ([st.replace_token(val, f"'{word}'")], f"Compared numeric column '{col.text}' with the text '{word}'")
+            )
         elif ctype == TEXT and val.index in strings:
             num = str(rng.choice([0, 1, 5, 10, 42, 100, 2000, 2010, rng.randint(2, 999)]))
             options.append(([st.replace_token(val, num)], f"Compared text column '{col.text}' with the number {num}"))
@@ -303,11 +370,13 @@ def dt_aggregate(st: SQLText, schema, rng, m) -> MutationResult:
                     break
                 tab = schema.table(refs[0][0].text)
                 texts = [c.name for c in tab.columns if c.type == TEXT]
-                close = next((t for t in st.tokens[f.index + 1:] if t.type == "R_PAREN" and t.depth == f.depth), None)
+                close = next((t for t in st.tokens[f.index + 1 :] if t.type == "R_PAREN" and t.depth == f.depth), None)
                 if texts and close is not None:
                     new = rng.choice(texts)
                     fn = rng.choice(["SUM", "AVG"])
-                    options.append(([(f.start, close.end, f"{fn}({new})")], f"Applied {fn}() to the text column '{new}'"))
+                    options.append(
+                        ([(f.start, close.end, f"{fn}({new})")], f"Applied {fn}() to the text column '{new}'")
+                    )
                 break
     if not options:
         return None
@@ -334,7 +403,14 @@ def dt_predicate(st: SQLText, schema, rng, m) -> MutationResult:
     wheres = [t for t in st.of_type("WHERE") if t.depth == 0]
     if wheres:
         return st.apply([st.insert_after(wheres[0], f" {pred} AND")]), f"Added a type-incompatible predicate: {pred}"
-    anchor = next((t for t in st.tokens if t.depth == 0 and t.type in ("GROUP_BY", "ORDER_BY", "LIMIT", "UNION", "INTERSECT", "EXCEPT")), None)
+    anchor = next(
+        (
+            t
+            for t in st.tokens
+            if t.depth == 0 and t.type in ("GROUP_BY", "ORDER_BY", "LIMIT", "UNION", "INTERSECT", "EXCEPT")
+        ),
+        None,
+    )
     if anchor is not None:
         return st.apply([st.insert_before(anchor, f"WHERE {pred} ")]), f"Added a type-incompatible predicate: {pred}"
     return st.sql.rstrip() + f" WHERE {pred}", f"Added a type-incompatible predicate: {pred}"
@@ -347,7 +423,7 @@ def amb_unqualify(st: SQLText, schema, rng, m) -> MutationResult:
         return None
     tables = [schema.table(t.text) for t, _ in refs]
     options = []
-    for q, col, table in st.column_refs(schema):
+    for q, col, _table in st.column_refs(schema):
         if q is None:
             continue
         owners = [t for t in tables if t.column(col.text)]
@@ -357,7 +433,9 @@ def amb_unqualify(st: SQLText, schema, rng, m) -> MutationResult:
         return None
     q, col = rng.choice(options)
     dot = st.next(q)
-    return st.apply([(q.start, dot.end, "")]), f"Removed the table qualifier from '{col.text}', which exists in several joined tables"
+    return st.apply(
+        [(q.start, dot.end, "")]
+    ), f"Removed the table qualifier from '{col.text}', which exists in several joined tables"
 
 
 def _rename_alias(st: SQLText, old: str, new: str) -> list:
@@ -366,8 +444,11 @@ def _rename_alias(st: SQLText, old: str, new: str) -> list:
     for t in st.tokens:
         if t.type in NAME_TYPES and t.lower == old.lower():
             p, n = st.prev(t), st.next(t)
-            if (n is not None and n.type == "DOT") or (p is not None and p.type == "ALIAS") \
-                    or (p is not None and p.type in NAME_TYPES):
+            if (
+                (n is not None and n.type == "DOT")
+                or (p is not None and p.type == "ALIAS")
+                or (p is not None and p.type in NAME_TYPES)
+            ):
                 edits.append(st.replace_token(t, new))
     return edits
 
@@ -402,7 +483,7 @@ def sem_null_compare(st: SQLText, schema, rng, m) -> MutationResult:
             options.append(([(t.start, n.end, rng.choice(["!=", "<>"]))], "Wrote '!= NULL' instead of IS NOT NULL"))
         elif n is not None and n.type == "NULL":
             options.append(([st.replace_token(t, "=")], "Wrote '= NULL' instead of IS NULL"))
-    for col, val, table, ctype in _comparisons(st, schema):
+    for col, val, _table, _ctype in _comparisons(st, schema):
         op = st.next(col)
         if op.type in ("EQ", "NEQ") and val.type in ("NUMBER", "STRING", "IDENTIFIER"):
             options.append(([st.replace_token(val, "NULL")], f"Compared '{col.text}' with NULL using {op.text}"))
@@ -413,16 +494,16 @@ def sem_null_compare(st: SQLText, schema, rng, m) -> MutationResult:
 
 
 def sem_having_to_where(st: SQLText, schema, rng, m) -> MutationResult:
-    havings = [t for t in st.of_type("HAVING")]
+    havings = list(st.of_type("HAVING"))
     if not havings:
         return None
     h = rng.choice(havings)
     end = st.clause_end(h)
-    cond = st.sql[st.next(h).start:end.end]
-    group = next((t for t in reversed(st.tokens[:h.index]) if t.type == "GROUP_BY" and t.depth == h.depth), None)
+    cond = st.sql[st.next(h).start : end.end]
+    group = next((t for t in reversed(st.tokens[: h.index]) if t.type == "GROUP_BY" and t.depth == h.depth), None)
     if group is None:
         return None
-    where = next((t for t in reversed(st.tokens[:group.index]) if t.type == "WHERE" and t.depth == h.depth), None)
+    where = next((t for t in reversed(st.tokens[: group.index]) if t.type == "WHERE" and t.depth == h.depth), None)
     hs, he = h.start, end.end
     while hs > 0 and st.sql[hs - 1] == " ":
         hs -= 1
@@ -443,13 +524,13 @@ def sem_aggregate_in_where(st: SQLText, schema, rng, m) -> MutationResult:
         f = st.next(s)
         if f is None or f.lower not in AGGREGATES or not st.is_function_name(f):
             continue
-        close = next((x for x in st.tokens[t.index + 1:] if x.type == "R_PAREN" and x.depth == t.depth), None)
-        fclose = next((x for x in st.tokens[f.index + 2:] if x.type == "R_PAREN" and x.depth == f.depth), None)
+        close = next((x for x in st.tokens[t.index + 1 :] if x.type == "R_PAREN" and x.depth == t.depth), None)
+        fclose = next((x for x in st.tokens[f.index + 2 :] if x.type == "R_PAREN" and x.depth == f.depth), None)
         if close is None or fclose is None:
             continue
-        if any(x.type == "WHERE" for x in st.tokens[t.index + 1:close.index]):
-            continue                      # correlated/filtered subquery: not equivalent to a bare aggregate
-        agg = st.sql[f.start:fclose.end]
+        if any(x.type == "WHERE" for x in st.tokens[t.index + 1 : close.index]):
+            continue  # correlated/filtered subquery: not equivalent to a bare aggregate
+        agg = st.sql[f.start : fclose.end]
         return st.apply([(t.start, close.end, agg)]), "Used an aggregate directly in WHERE instead of a subquery"
     wheres = [t for t in st.of_type("WHERE") if t.depth == 0]
     refs = st.column_refs(schema)
@@ -458,8 +539,9 @@ def sem_aggregate_in_where(st: SQLText, schema, rng, m) -> MutationResult:
     _, col, table = rng.choice(refs)
     fn = rng.choice(["count", "sum", "avg", "max"])
     arg = "*" if fn == "count" else col.text
-    return st.apply([st.insert_after(wheres[0], f" {fn}({arg}) > {rng.randint(1, 10)} AND")]), \
-        "Put an aggregate condition in WHERE"
+    return st.apply(
+        [st.insert_after(wheres[0], f" {fn}({arg}) > {rng.randint(1, 10)} AND")]
+    ), "Put an aggregate condition in WHERE"
 
 
 def sem_drop_group_by(st: SQLText, schema, rng, m) -> MutationResult:
@@ -479,12 +561,12 @@ def sem_ungrouped_column(st: SQLText, schema, rng, m) -> MutationResult:
     if not groups:
         return None
     g = groups[0]
-    sel = next((t for t in reversed(st.tokens[:g.index]) if t.type == "SELECT" and t.depth == g.depth), None)
+    sel = next((t for t in reversed(st.tokens[: g.index]) if t.type == "SELECT" and t.depth == g.depth), None)
     refs = st.table_refs(schema)
     if sel is None or not refs:
         return None
     table_tok, alias = rng.choice(refs)
-    grouped = {t.lower for t in st.tokens[g.index:st.clause_end(g).index + 1]}
+    grouped = {t.lower for t in st.tokens[g.index : st.clause_end(g).index + 1]}
     cols = [c.name for c in schema.table(table_tok.text).columns if c.name.lower() not in grouped]
     if not cols:
         return None
@@ -493,7 +575,9 @@ def sem_ungrouped_column(st: SQLText, schema, rng, m) -> MutationResult:
     after = st.next(sel)
     if after is not None and after.type == "DISTINCT":
         sel = after
-    return st.apply([st.insert_after(sel, f" {qual}{col} ,")]), f"Selected '{qual}{col}', which is neither grouped nor aggregated"
+    return st.apply(
+        [st.insert_after(sel, f" {qual}{col} ,")]
+    ), f"Selected '{qual}{col}', which is neither grouped nor aggregated"
 
 
 def sem_drop_join_condition(st: SQLText, schema, rng, m) -> MutationResult:
@@ -509,14 +593,16 @@ def sem_drop_join_condition(st: SQLText, schema, rng, m) -> MutationResult:
 
 
 def sem_order_position(st: SQLText, schema, rng, m) -> MutationResult:
-    orders = [t for t in st.of_type("ORDER_BY")]
+    orders = list(st.of_type("ORDER_BY"))
     if not orders:
         return None
     o = rng.choice(orders)
     end = st.clause_end(o)
-    keep = [t for t in st.tokens[o.index + 1:end.index + 1] if t.type in ("DESC", "ASC")]
+    keep = [t for t in st.tokens[o.index + 1 : end.index + 1] if t.type in ("DESC", "ASC")]
     suffix = (" " + keep[-1].text) if keep else ""
-    return st.apply([(st.next(o).start, end.end, f"{rng.randint(5, 9)}{suffix}")]), "ORDER BY a column position that does not exist"
+    return st.apply(
+        [(st.next(o).start, end.end, f"{rng.randint(5, 9)}{suffix}")]
+    ), "ORDER BY a column position that does not exist"
 
 
 def sem_set_op_arity(st: SQLText, schema, rng, m) -> MutationResult:
@@ -524,12 +610,14 @@ def sem_set_op_arity(st: SQLText, schema, rng, m) -> MutationResult:
     if not ops:
         return None
     op = ops[0]
-    sel = next((t for t in st.tokens[op.index:] if t.type == "SELECT"), None)
+    sel = next((t for t in st.tokens[op.index :] if t.type == "SELECT"), None)
     refs = st.column_refs(schema)
     if sel is None or not refs:
         return None
     _, col, _ = rng.choice(refs)
-    return st.apply([st.insert_after(sel, f" {col.text} ,")]), f"The SELECTs around {op.text.upper()} return different numbers of columns"
+    return st.apply(
+        [st.insert_after(sel, f" {col.text} ,")]
+    ), f"The SELECTs around {op.text.upper()} return different numbers of columns"
 
 
 def sem_subquery_arity(st: SQLText, schema, rng, m) -> MutationResult:
@@ -541,8 +629,9 @@ def sem_subquery_arity(st: SQLText, schema, rng, m) -> MutationResult:
         first = st.next(s)
         if first is None:
             continue
-        return st.apply([st.insert_after(s, f" {first.text} ,")] if first.type in NAME_TYPES else [st.insert_after(s, " 1 ,")]), \
-            "The IN subquery returns more than one column"
+        return st.apply(
+            [st.insert_after(s, f" {first.text} ,")] if first.type in NAME_TYPES else [st.insert_after(s, " 1 ,")]
+        ), "The IN subquery returns more than one column"
     return None
 
 
@@ -558,26 +647,38 @@ def sem_function_typo(st: SQLText, schema, rng, m) -> MutationResult:
 
 MUTATIONS: Dict[str, List[Tuple[Mutation, float]]] = {
     "SYNTAX_ERROR": [
-        (syn_drop_comma, 1.0), (syn_drop_keyword, 1.2), (syn_keyword_typo, 1.5), (syn_split_by, 0.5),
-        (syn_parenthesis, 1.0), (syn_unclosed_quote, 0.7), (syn_dangling_operator, 1.2),
-        (syn_trailing_comma, 0.6), (syn_clause_order, 0.6), (syn_duplicate_keyword, 0.4),
+        (syn_drop_comma, 1.0),
+        (syn_drop_keyword, 1.2),
+        (syn_keyword_typo, 1.5),
+        (syn_split_by, 0.5),
+        (syn_parenthesis, 1.0),
+        (syn_unclosed_quote, 0.7),
+        (syn_dangling_operator, 1.2),
+        (syn_trailing_comma, 0.6),
+        (syn_clause_order, 0.6),
+        (syn_duplicate_keyword, 0.4),
     ],
     "UNKNOWN_TABLE": [(tab_rename, 1.0)],
     "UNKNOWN_COLUMN": [(col_rename, 1.0)],
     "DATATYPE_MISMATCH": [(dt_literal, 1.5), (dt_aggregate, 1.0), (dt_predicate, 0.8)],
     "AMBIGUOUS_REFERENCE": [(amb_unqualify, 2.0), (amb_duplicate_alias, 1.0), (amb_self_join, 0.4)],
     "SEMANTIC_ERROR": [
-        (sem_null_compare, 1.2), (sem_having_to_where, 1.0), (sem_aggregate_in_where, 1.0),
-        (sem_drop_group_by, 1.0), (sem_ungrouped_column, 1.0), (sem_drop_join_condition, 1.0),
-        (sem_order_position, 0.4), (sem_set_op_arity, 0.6), (sem_subquery_arity, 0.5),
+        (sem_null_compare, 1.2),
+        (sem_having_to_where, 1.0),
+        (sem_aggregate_in_where, 1.0),
+        (sem_drop_group_by, 1.0),
+        (sem_ungrouped_column, 1.0),
+        (sem_drop_join_condition, 1.0),
+        (sem_order_position, 0.4),
+        (sem_set_op_arity, 0.6),
+        (sem_subquery_arity, 0.5),
         (sem_function_typo, 1.0),
     ],
 }
 
 
 class SQLMutator:
-    def __init__(self, foreign_tables: List[str] = (), foreign_columns: List[str] = (),
-                 string_values: List[str] = ()):
+    def __init__(self, foreign_tables: List[str] = (), foreign_columns: List[str] = (), string_values: List[str] = ()):
         # names from *other* databases, used for realistic "hallucinated" identifiers
         self.foreign_tables = list(foreign_tables)
         self.foreign_columns = list(foreign_columns)
@@ -589,8 +690,9 @@ class SQLMutator:
             return rng.choice(self.string_values)
         return rng.choice(_WORDS)
 
-    def mutate(self, sql: str, schema: DatabaseSchema, target_class: str,
-               rng: random.Random) -> Optional[Tuple[str, str, str]]:
+    def mutate(
+        self, sql: str, schema: DatabaseSchema, target_class: str, rng: random.Random
+    ) -> Optional[Tuple[str, str, str]]:
         """Returns (mutated sql, mutation name, description) or None if no mutation applies."""
         st = SQLText.try_parse(sql)
         if st is None:
@@ -629,11 +731,11 @@ def augment_surface(sql: str, rng: random.Random) -> str:
     collapse = rng.random() < 0.5
     out, pos = [], 0
     for t in st.tokens:
-        gap = sql[pos:t.start]
+        gap = sql[pos : t.start]
         if collapse and gap:
             gap = " " if gap.strip() == "" else gap
         out.append(gap)
-        text = sql[t.start:t.end]
+        text = sql[t.start : t.end]
         is_keyword = t.type not in NAME_TYPES and t.type not in ("STRING", "NUMBER") and text.replace(" ", "").isalpha()
         if is_keyword and case != "keep":
             text = text.upper() if case == "upper" else text.lower()

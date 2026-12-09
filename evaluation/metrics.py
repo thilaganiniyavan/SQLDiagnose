@@ -6,14 +6,21 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
 import numpy as np
-from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score, precision_recall_fscore_support,
-                             roc_auc_score)
+from sklearn.metrics import (
+    accuracy_score,
+    average_precision_score,
+    confusion_matrix,
+    f1_score,
+    precision_recall_fscore_support,
+    roc_auc_score,
+)
 
 PALETTE = ["#2a78c2", "#e8833a", "#3aa57a", "#c2413b", "#8a63c9", "#8c6d4f", "#d36fb4", "#7f7f7f"]
 
 
-def classification_metrics(y_true: Sequence[int], y_pred: Sequence[int], labels: List[str],
-                           probs: Optional[np.ndarray] = None) -> Dict:
+def classification_metrics(
+    y_true: Sequence[int], y_pred: Sequence[int], labels: List[str], probs: Optional[np.ndarray] = None
+) -> Dict:
     idx = list(range(len(labels)))
     p, r, f, s = precision_recall_fscore_support(y_true, y_pred, labels=idx, zero_division=0)
     out = {
@@ -21,8 +28,10 @@ def classification_metrics(y_true: Sequence[int], y_pred: Sequence[int], labels:
         "macro_precision": float(np.mean(p)),
         "macro_recall": float(np.mean(r)),
         "macro_f1": float(f1_score(y_true, y_pred, labels=idx, average="macro", zero_division=0)),
-        "per_class": {labels[i]: {"precision": float(p[i]), "recall": float(r[i]), "f1": float(f[i]),
-                                  "support": int(s[i])} for i in idx},
+        "per_class": {
+            labels[i]: {"precision": float(p[i]), "recall": float(r[i]), "f1": float(f[i]), "support": int(s[i])}
+            for i in idx
+        },
         "confusion_matrix": confusion_matrix(y_true, y_pred, labels=idx).tolist(),
     }
     if probs is not None:
@@ -47,8 +56,9 @@ def expected_calibration_error(y_true: Sequence[int], probs: np.ndarray, bins: i
     return float(ece)
 
 
-def bootstrap_ci(y_true: Sequence[int], y_pred: Sequence[int], n_labels: int, n: int = 1000,
-                 seed: int = 0) -> Dict[str, List[float]]:
+def bootstrap_ci(
+    y_true: Sequence[int], y_pred: Sequence[int], n_labels: int, n: int = 1000, seed: int = 0
+) -> Dict[str, List[float]]:
     rng = np.random.default_rng(seed)
     y_true, y_pred = np.asarray(y_true), np.asarray(y_pred)
     accs, f1s = [], []
@@ -56,8 +66,10 @@ def bootstrap_ci(y_true: Sequence[int], y_pred: Sequence[int], n_labels: int, n:
         i = rng.integers(0, len(y_true), len(y_true))
         accs.append(accuracy_score(y_true[i], y_pred[i]))
         f1s.append(f1_score(y_true[i], y_pred[i], labels=list(range(n_labels)), average="macro", zero_division=0))
-    return {"accuracy": [float(np.percentile(accs, 2.5)), float(np.percentile(accs, 97.5))],
-            "macro_f1": [float(np.percentile(f1s, 2.5)), float(np.percentile(f1s, 97.5))]}
+    return {
+        "accuracy": [float(np.percentile(accs, 2.5)), float(np.percentile(accs, 97.5))],
+        "macro_f1": [float(np.percentile(f1s, 2.5)), float(np.percentile(f1s, 97.5))],
+    }
 
 
 def mcnemar_exact(correct_a: Sequence[bool], correct_b: Sequence[bool]) -> Dict[str, float]:
@@ -69,15 +81,92 @@ def mcnemar_exact(correct_a: Sequence[bool], correct_b: Sequence[bool]) -> Dict[
     if n == 0:
         return {"only_a": only_a, "only_b": only_b, "p_value": 1.0}
     k = min(only_a, only_b)
-    p = sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n
+    p = sum(math.comb(n, i) for i in range(k + 1)) / 2**n
     return {"only_a": only_a, "only_b": only_b, "p_value": float(min(1.0, 2 * p))}
+
+
+# ---------------------------------------------------------------------- error-detection view
+def binary_detection_metrics(
+    y_true: Sequence[int], probs: np.ndarray, labels: List[str], correct_label: str = "CORRECT", threshold: float = 0.5
+) -> Dict:
+    """Score the same models on the binary decision that error-detection work reports.
+
+    The positive class is "this query is erroneous". Rather than the argmax, a detector can
+    threshold P(erroneous) = 1 - P(CORRECT), so the best F1 over that threshold is reported
+    alongside the argmax figures.
+    """
+    y_true, probs = np.asarray(y_true), np.asarray(probs)
+    ci = labels.index(correct_label)
+    is_error = (y_true != ci).astype(int)
+    err_score = 1.0 - probs[:, ci]
+    pred = (probs.argmax(1) != ci).astype(int)
+    p, r, f, _ = precision_recall_fscore_support(is_error, pred, average="binary", zero_division=0)
+    tn, fp, fn, tp = confusion_matrix(is_error, pred, labels=[0, 1]).ravel()
+    grid = np.round(np.linspace(0.0, 1.0, 101), 2)
+    f1s = [f1_score(is_error, (err_score >= t).astype(int), zero_division=0) for t in grid]
+    best = int(np.argmax(f1s))
+    at_thr = (err_score >= threshold).astype(int)
+    tn2, fp2, fn2, tp2 = confusion_matrix(is_error, at_thr, labels=[0, 1]).ravel()
+    out = {
+        "n": int(y_true.size),
+        "error_rate": float(is_error.mean()),
+        "accuracy": float((pred == is_error).mean()),
+        "precision": float(p),
+        "recall": float(r),
+        "f1": float(f),
+        "tp": int(tp),
+        "fp": int(fp),
+        "tn": int(tn),
+        "fn": int(fn),
+        "threshold": float(threshold),
+        "f1_at_threshold": float(f1_score(is_error, at_thr, zero_division=0)),
+        "at_threshold": {"tp": int(tp2), "fp": int(fp2), "tn": int(tn2), "fn": int(fn2)},
+        "best_threshold": float(grid[best]),
+        "best_f1": float(f1s[best]),
+    }
+    try:
+        auc = float(roc_auc_score(is_error, err_score))
+        ap = float(average_precision_score(is_error, err_score))
+    except ValueError:  # only one class present (e.g. a tiny --limit run)
+        auc = ap = None
+    # sklearn returns nan rather than raising when the test slice holds a single class;
+    # nan would reach results.json, so collapse it to None and let the report print a dash.
+    out["roc_auc"] = None if auc is None or not math.isfinite(auc) else auc
+    out["average_precision"] = None if ap is None or not math.isfinite(ap) else ap
+    return out
+
+
+def risk_coverage(
+    y_true: Sequence[int], probs: np.ndarray, coverages: Sequence[float] = (0.5, 0.7, 0.8, 0.9, 1.0), points: int = 51
+) -> Dict:
+    """Selective classification: accept the most confident predictions, abstain on the rest.
+
+    Confidence is the maximum class probability. AURC is the mean risk across all coverages
+    (lower is better). The curve is downsampled so it can be stored in results.json.
+    """
+    y_true, probs = np.asarray(y_true), np.asarray(probs)
+    correct = (probs.argmax(1) == y_true).astype(float)
+    order = np.argsort(-probs.max(1), kind="stable")
+    ranked = correct[order]
+    n = int(ranked.size)
+    risk = 1.0 - np.cumsum(ranked) / np.arange(1, n + 1)
+    idx = np.unique(np.linspace(0, n - 1, min(points, n)).astype(int))
+    within = np.nonzero(risk <= 0.05)[0]
+    return {
+        "aurc": float(risk.mean()),
+        "selective_accuracy": {f"{c:.2f}": float(1.0 - risk[max(1, int(round(c * n))) - 1]) for c in coverages},
+        "coverage_at_95_accuracy": float((within[-1] + 1) / n) if within.size else None,
+        "curve": [[float((i + 1) / n), float(1.0 - risk[i])] for i in idx],
+    }
 
 
 # ---------------------------------------------------------------------- figures
 def _plt():
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
     return plt
 
@@ -96,8 +185,15 @@ def plot_confusion(cm: List[List[int]], labels: List[str], title: str, path: Pat
     for i in range(len(labels)):
         for j in range(len(labels)):
             if cm[i, j]:
-                ax.text(j, i, f"{int(cm[i, j])}", ha="center", va="center", fontsize=7,
-                        color="white" if norm[i, j] > 0.55 else "#1f2937")
+                ax.text(
+                    j,
+                    i,
+                    f"{int(cm[i, j])}",
+                    ha="center",
+                    va="center",
+                    fontsize=7,
+                    color="white" if norm[i, j] > 0.55 else "#1f2937",
+                )
     ax.set_xlabel("predicted")
     ax.set_ylabel("true")
     ax.set_title(title)
@@ -107,8 +203,9 @@ def plot_confusion(cm: List[List[int]], labels: List[str], title: str, path: Pat
     plt.close(fig)
 
 
-def plot_grouped_bars(groups: List[str], series: Dict[str, List[float]], ylabel: str, title: str, path: Path,
-                      ylim=(0, 1.15)) -> None:
+def plot_grouped_bars(
+    groups: List[str], series: Dict[str, List[float]], ylabel: str, title: str, path: Path, ylim=(0, 1.15)
+) -> None:
     plt = _plt()
     fig, ax = plt.subplots(figsize=(max(6, 0.95 * len(groups) + 2), 3.6))
     width = 0.8 / len(series)
@@ -180,6 +277,7 @@ def plot_reliability(y_true: Sequence[int], probs: np.ndarray, title: str, path:
 
 def plot_training_curve(log_csv: Path, path: Path) -> bool:
     import csv
+
     if not log_csv.exists():
         return False
     rows = list(csv.DictReader(open(log_csv)))
@@ -200,6 +298,26 @@ def plot_training_curve(log_csv: Path, path: Path) -> bool:
     lines = ax1.get_legend_handles_labels()[0] + ax2.get_legend_handles_labels()[0]
     ax1.legend(lines, [l.get_label() for l in lines], frameon=False, fontsize=8, loc="center right")
     ax1.set_title("Fine-tuning curve")
+    fig.tight_layout()
+    fig.savefig(path, dpi=160)
+    plt.close(fig)
+    return True
+
+
+def plot_risk_coverage(curves: Dict[str, Dict], title: str, path: Path) -> bool:
+    plt = _plt()
+    fig, ax = plt.subplots(figsize=(6, 3.6))
+    for i, (name, m) in enumerate(curves.items()):
+        pts = m.get("curve") or []
+        if not pts:
+            continue
+        ax.plot([p[0] * 100 for p in pts], [p[1] * 100 for p in pts], color=PALETTE[i % len(PALETTE)], label=name)
+    ax.set_xlabel("coverage: % of queries accepted")
+    ax.set_ylabel("selective accuracy (%)")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+    ax.set_title(title)
+    ax.legend(frameon=False, fontsize=8, loc="lower left")
     fig.tight_layout()
     fig.savefig(path, dpi=160)
     plt.close(fig)

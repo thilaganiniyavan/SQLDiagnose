@@ -19,6 +19,7 @@ _DENIED_ACTIONS = {sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH, sqlite3.SQLITE_
 def _authorizer(action, *_):
     return sqlite3.SQLITE_DENY if action in _DENIED_ACTIONS else sqlite3.SQLITE_OK
 
+
 _SQLITE_TYPE = {NUMBER: "NUMERIC", TEXT: "TEXT", TIME: "TEXT", BOOLEAN: "BOOLEAN", OTHER: ""}
 _SHORT_TYPE = {NUMBER: "num", TEXT: "text", TIME: "time", BOOLEAN: "bool", OTHER: "any"}
 
@@ -48,7 +49,7 @@ def quote_ident(name: str) -> str:
 @dataclass
 class Column:
     name: str
-    type: str = OTHER          # coarse type (see normalize_type)
+    type: str = OTHER  # coarse type (see normalize_type)
     raw_type: str = ""
 
 
@@ -95,8 +96,9 @@ class DatabaseSchema:
 
     # ------------------------------------------------------------------ builders
     @classmethod
-    def from_dict(cls, data: Dict[str, Any], db_id: str = "user_schema",
-                  access_policy: Optional[Dict[str, Any]] = None) -> "DatabaseSchema":
+    def from_dict(
+        cls, data: Dict[str, Any], db_id: str = "user_schema", access_policy: Optional[Dict[str, Any]] = None
+    ) -> "DatabaseSchema":
         """
         Accepts the JSON wire format used by the API and the schema parsers:
 
@@ -126,9 +128,7 @@ class DatabaseSchema:
                     fks.append(tuple(fk))
             tables.append(Table(tname, cols, list(tinfo.get("primary_keys", []) or []), fks))
         policy = access_policy or {}
-        return cls(tables, db_id,
-                   policy.get("restricted_tables", []),
-                   policy.get("restricted_columns", []))
+        return cls(tables, db_id, policy.get("restricted_tables", []), policy.get("restricted_columns", []))
 
     @classmethod
     def from_spider(cls, entry: Dict[str, Any]) -> "DatabaseSchema":
@@ -142,7 +142,7 @@ class DatabaseSchema:
                 continue
             tables[tidx].columns.append(Column(cname, normalize_type(ctype), ctype))
         for pk in entry.get("primary_keys", []):
-            for p in (pk if isinstance(pk, list) else [pk]):
+            for p in pk if isinstance(pk, list) else [pk]:
                 tidx, cname = col_index[p]
                 tables[tidx].primary_keys.append(cname)
         for src, dst in entry.get("foreign_keys", []):
@@ -174,9 +174,9 @@ class DatabaseSchema:
 
     def with_policy(self, access_policy: Optional[Dict[str, Any]]) -> "DatabaseSchema":
         policy = access_policy or {}
-        return DatabaseSchema(self.tables.values(), self.db_id,
-                              policy.get("restricted_tables", []),
-                              policy.get("restricted_columns", []))
+        return DatabaseSchema(
+            self.tables.values(), self.db_id, policy.get("restricted_tables", []), policy.get("restricted_columns", [])
+        )
 
     # ------------------------------------------------------------------ lookups
     def table(self, name: str) -> Optional[Table]:
@@ -223,8 +223,10 @@ class DatabaseSchema:
         }
 
     def access_policy(self) -> Dict[str, List[str]]:
-        return {"restricted_tables": sorted(self.restricted_tables),
-                "restricted_columns": sorted(self.restricted_columns)}
+        return {
+            "restricted_tables": sorted(self.restricted_tables),
+            "restricted_columns": sorted(self.restricted_columns),
+        }
 
     def to_ddl(self) -> str:
         """Readable CREATE TABLE statements (used in the NL2SQL prompt and the UI)."""
@@ -245,7 +247,7 @@ class DatabaseSchema:
         stmts = []
         for t in self.tables.values():
             if t.name.lower().startswith("sqlite_"):
-                continue                      # reserved names; SQLite provides these itself
+                continue  # reserved names; SQLite provides these itself
             cols = ", ".join(f"{quote_ident(c.name)} {_SQLITE_TYPE[c.type]}".strip() for c in t.columns) or '"_dummy"'
             stmts.append(f"CREATE TABLE {quote_ident(t.name)} ({cols});")
         return "\n".join(stmts)
@@ -264,7 +266,7 @@ class DatabaseSchema:
             try:
                 self._conn.execute("EXPLAIN " + query)
                 return None
-            except sqlite3.Warning as e:          # e.g. "You can only execute one statement at a time."
+            except sqlite3.Warning as e:  # e.g. "You can only execute one statement at a time."
                 return str(e)
             except sqlite3.Error as e:
                 return str(e)
@@ -286,6 +288,7 @@ class DatabaseSchema:
         if others:
             parts.append("other tables: " + ", ".join(others))
         return " | ".join(parts)
+
 
 def empty_schema() -> DatabaseSchema:
     return DatabaseSchema([], "empty")

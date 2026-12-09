@@ -90,6 +90,10 @@ A 5-minute demo script with likely reviewer questions is in [`docs/DEMO.md`](doc
   conditions, AST rewrites (`IS NULL`, `HAVING`, `GROUP BY`, scalar subqueries, casts) and a bounded
   single-edit search — re-analyzes every candidate and keeps the smallest verified fix, iterating for
   multi-error queries. It never reports success for a query that does not pass the analyzer.
+
+> **What “verified” means:** A verified repair passes this analyzer again — it is not proof that the
+> query means what you intend, that it is safe on production data, or that it works with other SQL
+> engines. Always review the changed SQL and test it before executing on real data.
 * **Dataset** (`data_pipeline/`): errors are injected into Spider gold queries with 28 span-level mutation
   operators; every sample is kept only if the analyzer independently confirms its label. Surface features
   (keyword case, spacing, literals, alias names) are randomised for all classes. Train/validation/test use

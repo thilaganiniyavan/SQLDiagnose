@@ -1,6 +1,8 @@
 import { AlertTriangle, Check, CheckCircle2, Copy, Info, Loader2, X, XCircle } from 'lucide-react'
 import {
+  cloneElement,
   forwardRef,
+  isValidElement,
   useEffect,
   useId,
   useRef,
@@ -210,13 +212,21 @@ export function Pill({ children, tone = 'neutral', className, title }: { childre
 
 // ---------------------------------------------------------------- forms
 export function Field({ label, hint, children, htmlFor, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; htmlFor?: string; className?: string }) {
+  const generatedId = useId()
+  const id = htmlFor || generatedId
+  const hintId = `${id}-hint`
   return (
     <div className={cx('space-y-1.5', className)}>
-      <label htmlFor={htmlFor} className="block text-[13px] font-medium text-ink">
+      <label htmlFor={id} className="block text-[13px] font-medium text-ink">
         {label}
       </label>
-      {children}
-      {hint && <p className="text-xs text-ink-muted">{hint}</p>}
+      {isValidElement<Record<string, unknown>>(children)
+        ? cloneElement(children, {
+            id,
+            ...(hint ? { 'aria-describedby': hintId } : {}),
+          })
+        : children}
+      {hint && <p id={hintId} className="text-xs text-ink-muted">{hint}</p>}
     </div>
   )
 }
@@ -267,18 +277,40 @@ export function Switch({ checked, onChange, label, description, disabled }: { ch
 }
 
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; icon?: ReactNode }[]; label: string }) {
+  const ids = options.map((_, i) => `segmented-${label}-${i}`)
+  const [focusedIndex, setFocusedIndex] = useState(options.findIndex((o) => o.value === value))
+
+  const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      setFocusedIndex((i) => (i + 1) % options.length)
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setFocusedIndex((i) => (i - 1 + options.length) % options.length)
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      onChange(options[index].value)
+    }
+  }
+
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-line bg-surface-2 p-0.5">
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          aria-labelledby={`${ids[i]} ${label}`}
+          id={ids[i]}
           onClick={() => onChange(o.value)}
+          onKeyDown={(e) => handleKeyDown(e, i)}
+          tabIndex={focusedIndex === i ? 0 : -1}
+          autoFocus={focusedIndex === i}
           className={cx(
-            'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors',
-            value === o.value ? 'bg-surface text-ink shadow-card' : 'text-ink-2 hover:text-ink',
+            'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors outline-none',
+            value === o.value ? 'bg-surface text-ink shadow-card' : 'text-ink-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent',
+            i === focusedIndex ? 'ring-2 ring-accent' : '',
           )}
         >
           {o.icon}
@@ -302,6 +334,7 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
     <dialog
       ref={ref}
       onClose={onClose}
+      aria-modal="true"
       onCancel={(e) => {
         e.preventDefault()
         onClose()

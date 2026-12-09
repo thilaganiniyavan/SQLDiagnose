@@ -1,9 +1,25 @@
 import { defineConfig, devices } from '@playwright/test'
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // End-to-end tests against the real API serving the built app:
 //   make frontend && make api      (or let `webServer` start the API)
 //   npm run e2e
 const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8000'
+const here = dirname(fileURLToPath(import.meta.url))
+
+// Resolve paths absolutely relative to this config file so `npm run e2e` works
+// no matter what the current working directory is.
+const repoRoot = join(here, '..')
+
+// the virtualenv lives in .venv/bin on Linux/macOS and in .venv\Scripts on Windows
+const venvPython = [join(repoRoot, '.venv', 'bin', 'python'), join(repoRoot, '.venv', 'Scripts', 'python.exe')].find(
+  (p) => existsSync(p),
+)
+const serverCommand = venvPython
+  ? `"${venvPython}" -m uvicorn deployment.api.main:app --port 8000`
+  : 'python -m uvicorn deployment.api.main:app --port 8000'
 
 export default defineConfig({
   testDir: './e2e',
@@ -18,8 +34,8 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: '../.venv/bin/python -m uvicorn deployment.api.main:app --port 8000',
-        cwd: '..',
+        command: serverCommand,
+        cwd: repoRoot,
         url: `${baseURL}/api/v1/health`,
         reuseExistingServer: true,
         timeout: 180_000,

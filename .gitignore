@@ -2,7 +2,12 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.pytest-tmp/
+pytest-of-*/
 .venv/
+*.egg-info/
+build/
+dist/
 
 # Raw benchmark data (download with: python -m data_pipeline.build_dataset --download)
 data/raw/
@@ -30,8 +35,18 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/coverage/
 
+# Large paper PDFs (tracked with Git LFS; see docs/references/README.md).
+docs/references/*.pdf
+
 # course submission material (kept outside the repo)
 docs/case_study/
 reports/ieee/
 declaration_of_publication.docx
 cb.sc.*.pdf
+frontend/.pw-browsers/
+frontend/.npm-cache/
+
+# Research paper and submission material stay local (see docs/PROJECT_STATUS_AND_ROADMAP.md).
+reports/research_paper.md
+reports/research_paper.html
+reports/research_paper.pdf

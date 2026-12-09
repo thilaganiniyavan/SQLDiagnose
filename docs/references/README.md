@@ -3,6 +3,10 @@
 PDFs of the papers cited in the SQLDiagnose paper, numbered as in its reference list.
 All were downloaded from arXiv.
 
+The PDFs are tracked with [Git LFS](https://git-lfs.github.com/) (`git lfs track "docs/references/*.pdf"`).
+If you clone without LFS, `git lfs pull` fetches them; the list below doubles as a curated link
+list — every paper is available from arXiv or its venue.
+
 | # | File | Paper | Venue |
 |---|------|-------|-------|
 | 1 | `01_Yu2018_Spider.pdf` | Spider: A large-scale human-labeled dataset for complex and cross-domain semantic parsing and text-to-SQL task | EMNLP 2018 |

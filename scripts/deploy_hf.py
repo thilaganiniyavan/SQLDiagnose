@@ -20,7 +20,7 @@ from huggingface_hub import HfApi
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_DB_DIR = ROOT / "data" / "raw" / "spider_data" / "database"
-EXCLUDE = ("notebooks/",)   # not needed by the running app
+EXCLUDE = ("notebooks/",)  # not needed by the running app
 
 SPACE_CARD = """---
 title: SQLDiagnose
@@ -49,8 +49,9 @@ can run queries against the example schemas.
 
 def stage_code(dest: Path) -> None:
     """Extracts the committed tree (HEAD) into dest, without the paths in EXCLUDE."""
-    archive = subprocess.run(["git", "archive", "--format=tar", "HEAD"], cwd=ROOT, check=True,
-                             capture_output=True).stdout
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", "HEAD"], cwd=ROOT, check=True, capture_output=True
+    ).stdout
     with tarfile.open(fileobj=BytesIO(archive)) as tar:
         members = [m for m in tar.getmembers() if not m.name.startswith(EXCLUDE)]
         tar.extractall(dest, members=members, filter="data")
@@ -76,21 +77,29 @@ def main():
         if not EXAMPLE_DB_DIR.is_dir():
             sys.exit(f"{EXAMPLE_DB_DIR} not found; run `make data` first or pass --skip-examples.")
         api.create_repo(examples_id, repo_type="dataset", exist_ok=True)
-        api.upload_file(path_or_fileobj=EXAMPLES_CARD.encode(), path_in_repo="README.md",
-                        repo_id=examples_id, repo_type="dataset")
+        api.upload_file(
+            path_or_fileobj=EXAMPLES_CARD.encode(), path_in_repo="README.md", repo_id=examples_id, repo_type="dataset"
+        )
         print(f"Uploading example databases to datasets/{examples_id} ...")
-        api.upload_folder(folder_path=EXAMPLE_DB_DIR, repo_id=examples_id, repo_type="dataset",
-                          allow_patterns=["*/*.sqlite"], commit_message="Example databases")
+        api.upload_folder(
+            folder_path=EXAMPLE_DB_DIR,
+            repo_id=examples_id,
+            repo_type="dataset",
+            allow_patterns=["*/*.sqlite"],
+            commit_message="Example databases",
+        )
 
     api.create_repo(space_id, repo_type="space", space_sdk="docker", exist_ok=True)
     api.add_space_variable(space_id, "EXAMPLES_REPO", examples_id)
     with tempfile.TemporaryDirectory() as tmp:
         stage_code(Path(tmp))
-        head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, check=True,
-                              capture_output=True, text=True).stdout.strip()
+        head = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, check=True, capture_output=True, text=True
+        ).stdout.strip()
         print(f"Uploading code ({head}) to spaces/{space_id} ...")
-        api.upload_folder(folder_path=tmp, repo_id=space_id, repo_type="space",
-                          commit_message=f"Deploy {head}", delete_patterns="*")
+        api.upload_folder(
+            folder_path=tmp, repo_id=space_id, repo_type="space", commit_message=f"Deploy {head}", delete_patterns="*"
+        )
     print(f"Done. The Space builds now: https://huggingface.co/spaces/{space_id}")
 
 

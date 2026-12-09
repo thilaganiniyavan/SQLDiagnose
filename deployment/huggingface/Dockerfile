@@ -58,5 +58,7 @@ RUN useradd --create-home --uid 1000 app && mkdir -p data/workspace .cache/huggi
 USER app
 
 EXPOSE 8000
+# Trust forwarded-proto/for headers only from the local proxy, not from arbitrary clients.
+# Setting this to "*" lets any visitor spoof their client IP, bypassing IP-based rate limits.
 CMD ["python", "-m", "uvicorn", "deployment.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", \
-     "--forwarded-allow-ips", "*"]
+     "--forwarded-allow-ips", "127.0.0.1"]

@@ -11,7 +11,11 @@ import { Button, Callout } from './ui'
 /** "Run query" button + result table for the current database (read-only, server-limited). */
 export default function QueryRunner({ sql, label = 'Run query', autoClearKey }: { sql: string; label?: string; autoClearKey?: unknown }) {
   const db = useDatabase()
-  const run = useMutation({ mutationFn: (q: string) => api.execute({ query: q, ...db.executeTarget!, max_rows: 200 }) })
+  // the current access policy travels with the request: the server enforces it while running
+  const run = useMutation({
+    mutationFn: (q: string) =>
+      api.execute({ query: q, ...db.executeTarget!, max_rows: 200, access_policy: db.policy }),
+  })
   const { reset } = run
 
   // a new query/result invalidates the previous output
