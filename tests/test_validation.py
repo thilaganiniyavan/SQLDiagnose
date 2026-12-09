@@ -147,7 +147,7 @@ def test_job_queue_restart_resilience(tmp_path):
     from services.jobs import JobQueue
 
     db = tmp_path / "jobs.sqlite"
-    q1 = JobQueue(db_path=db, handlers={"echo": lambda meta, owner: (lambda job: "done")})
+    q1 = JobQueue(db_path=db, handlers={"echo": lambda meta, owner: lambda job: "done"})
     j = q1.submit("echo", lambda job: "done", owner="u", question="test")
     for _ in range(100):
         if j.finished:
@@ -158,7 +158,7 @@ def test_job_queue_restart_resilience(tmp_path):
 
     rows = sqlite3.connect(db).execute("SELECT id, status FROM jobs WHERE id=?", (j.id,)).fetchall()
     assert rows == [(j.id, "done")], rows
-    q2 = JobQueue(db_path=db, handlers={"echo": lambda meta, owner: (lambda job: "resumed")})
+    q2 = JobQueue(db_path=db, handlers={"echo": lambda meta, owner: lambda job: "resumed"})
     assert q2.get(j.id) is None  # finished jobs are not re-queued
     print("[OK] job queue: completed job persisted to SQLite across restart")
 

@@ -21,3 +21,6 @@ pytest==9.2.0
 #   torch==2.x.y
 #   transformers==4.x.y
 #   numpy==1.26.4
+
+# Tooling pinned so the lint job does not drift when a new release changes formatting.
+ruff==0.17.6

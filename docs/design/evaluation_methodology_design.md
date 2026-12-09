@@ -29,7 +29,7 @@ Audits system resources consumed during lifecycle stages:
 2.  **Inference Speed**: Total validation set evaluation duration, and average batch evaluation time.
 3.  **Peak Training Memory**: Measured in Gigabytes using PyTorch's memory tracking:
     ```python
-    peak_vram = torch.cuda.max_memory_allocated() / (1024 ** 3)
+    peak_vram = torch.cuda.max_memory_allocated() / (1024**3)
     ```
 4.  **Model Disk Footprint & Parameters**: Total trainable parameters, total non-trainable parameters, and model weight footprint on disk (MB).
 

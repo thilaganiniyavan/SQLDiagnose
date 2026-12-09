@@ -43,3 +43,5 @@ docs/case_study/
 reports/ieee/
 declaration_of_publication.docx
 cb.sc.*.pdf
+frontend/.pw-browsers/
+frontend/.npm-cache/
