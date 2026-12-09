@@ -16,6 +16,15 @@ from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
+from analysis.schema import DatabaseSchema
+from data_pipeline import schema_parser
+from models.domain.labels import CLASS_DESCRIPTIONS, CLASS_NAMES
+from services.executor import ExecutionError, execute_readonly
+from services.jobs import QueueFull
+from services.workspace import MAX_WORKSPACE_BYTES
+from .schemas import (AccessPolicy, AnalyzeRequest, BatchRequest, DiagnoseRequest, DiagnosisResponse, ExecuteRequest,
+                      HealthResponse, MetricsResponse, NL2SQLRequest, ParseDDLRequest, ParseLiveRequest,
+                      RepairRequest, RepairResponse, SavedSchemaCreate, SavedSchemaUpdate, SchemaContext)
 
 _LIVE_ERROR_REDACT = re.compile(r"(host[^=;,)]*=[^;,)]*|password[^=;,)]*=[^;,)]*|user[^=;,)]*=[^;,)]*|"
                                 r"postgres://[^@]+@|mysql://[^@]+@|\b\d{1,3}(?:\.\d{1,3}){3}\b)", re.I)
@@ -28,15 +37,6 @@ def _sanitize_live_error(exc: Exception) -> str:
         message = exc.__class__.__name__
     return _LIVE_ERROR_REDACT.sub("<redacted>", message)
 
-from analysis.schema import DatabaseSchema
-from data_pipeline import schema_parser
-from models.domain.labels import CLASS_DESCRIPTIONS, CLASS_NAMES
-from services.executor import ExecutionError, execute_readonly
-from services.jobs import QueueFull
-from services.workspace import MAX_WORKSPACE_BYTES
-from .schemas import (AccessPolicy, AnalyzeRequest, BatchRequest, DiagnoseRequest, DiagnosisResponse, ExecuteRequest,
-                      HealthResponse, MetricsResponse, NL2SQLRequest, ParseDDLRequest, ParseLiveRequest,
-                      RepairRequest, RepairResponse, SavedSchemaCreate, SavedSchemaUpdate, SchemaContext)
 
 router = APIRouter()
 

@@ -1,6 +1,8 @@
 import { AlertTriangle, Check, CheckCircle2, Copy, Info, Loader2, X, XCircle } from 'lucide-react'
 import {
+  cloneElement,
   forwardRef,
+  isValidElement,
   useEffect,
   useId,
   useRef,
@@ -210,15 +212,16 @@ export function Pill({ children, tone = 'neutral', className, title }: { childre
 
 // ---------------------------------------------------------------- forms
 export function Field({ label, hint, children, htmlFor, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; htmlFor?: string; className?: string }) {
-  const id = htmlFor || useId()
+  const generatedId = useId()
+  const id = htmlFor || generatedId
   const hintId = `${id}-hint`
   return (
     <div className={cx('space-y-1.5', className)}>
       <label htmlFor={id} className="block text-[13px] font-medium text-ink">
         {label}
       </label>
-      {React.isValidElement(children)
-        ? React.cloneElement(children as React.ReactElement, {
+      {isValidElement<Record<string, unknown>>(children)
+        ? cloneElement(children, {
             id,
             ...(hint ? { 'aria-describedby': hintId } : {}),
           })

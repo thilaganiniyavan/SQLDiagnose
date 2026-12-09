@@ -1,6 +1,7 @@
 import sqlite3
 
 import pytest
+from sqlglot.errors import ParseError
 
 from analysis.schema import DatabaseSchema, normalize_type
 from data_pipeline.schema_parser import parse_ddl, parse_sqlite_file
@@ -47,7 +48,7 @@ def test_parse_ddl_postgres_dialect():
 
 
 def test_parse_ddl_rejects_garbage():
-    with pytest.raises(Exception):
+    with pytest.raises(ParseError):
         parse_ddl("this is not sql at all")
 
 

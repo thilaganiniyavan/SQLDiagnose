@@ -53,7 +53,7 @@ def test_classifier_agrees_with_analyzer_on_real_samples(analyzer):
         from analysis.schema import DatabaseSchema
         schema = DatabaseSchema.from_dict(schema_dict, db_id)
         an_result = analyzer.analyze(sql, schema)
-        m_result = classifier.classify(sql, schema)
+        m_result = classifier.predict(sql, schema)
         if an_result.error_class == "CORRECT" and m_result.error_class != "CORRECT":
             disagreements += 1
         if label != an_result.error_class:
@@ -94,7 +94,7 @@ def test_batch_processes_real_dataset_subset():
         for r in rows:
             if r.get("db_id") != db_id:
                 continue
-            an = analyzer.analyze(r["sql"], schema)
+            analyzer.analyze(r["sql"], schema)
             count += 1
     assert count >= 0
 

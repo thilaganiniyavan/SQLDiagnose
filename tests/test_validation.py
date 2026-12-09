@@ -3,7 +3,6 @@
 Run with: .venv\Scripts\python.exe -m pytest tests/test_validation.py -q -s
 """
 import time
-import pytest
 from fastapi.testclient import TestClient
 
 
@@ -85,6 +84,12 @@ def test_inline_schema_cap(tmp_path, monkeypatch):
 # ---------------------------------------------------------------- 5. Batch ownership
 def test_batch_events_ownership(tmp_path, monkeypatch):
     from tests.conftest import sign_client_id
+    from deployment.api import main as m
+    # The middleware limiter is module-level and shared by every test in the suite, and all
+    # TestClient traffic shares one key, so an unrelated test can exhaust the budget and turn
+    # this request into a 429. Give this test its own budget so the ownership check is what
+    # the assertion actually exercises.
+    monkeypatch.setattr(m, "_API_RATE_LIMITER", m.RateLimiter(requests_per_window=50, window_s=60))
     with _make_client(tmp_path, monkeypatch) as c:
         h1 = {"X-Client-Id": "owner-client-01", "X-Client-Token": sign_client_id("owner-client-01", "validation-secret")}
         h2 = {"X-Client-Id": "attacker-client", "X-Client-Token": sign_client_id("attacker-client", "validation-secret")}

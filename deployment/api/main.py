@@ -28,7 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from models.domain.labels import CLASS_NAMES
 from services.diagnosis import DiagnosisService
-from services.jobs import Job, JobHandler, JobQueue
+from services.jobs import Job, JobQueue
 from services.nl2sql import NL2SQLService
 from services.schema_registry import SchemaRegistry
 from services.workspace import WorkspaceStore

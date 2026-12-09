@@ -269,7 +269,7 @@ def _comparisons(st: SQLText, schema) -> List[Tuple[Tok, Tok, str, str]]:
 def dt_literal(st: SQLText, schema, rng, m) -> MutationResult:
     options = []
     strings = {t.index for t in st.string_literals(schema)}
-    for col, val, table, ctype in _comparisons(st, schema):
+    for col, val, _table, ctype in _comparisons(st, schema):
         if ctype == NUMBER and val.type == "NUMBER":
             word = m.text_value(rng).replace("'", "''")
             options.append(([st.replace_token(val, f"'{word}'")], f"Compared numeric column '{col.text}' with the text '{word}'"))

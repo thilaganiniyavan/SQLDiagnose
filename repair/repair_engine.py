@@ -476,7 +476,7 @@ class SQLRepairEngine:
                        and not (st.next(t) is not None and st.next(t).type == "DOT")]
             for t_tok, alias in owners:
                 a = alias.text if alias is not None else t_tok.text
-                for i, target in enumerate(targets):
+                for target in targets:
                     edits = [st.insert_before(target, f"{a}.")]
                     cands.append((st.apply(edits), f"Qualified the ambiguous column '{token}' as {a}.{token}"))
                 if targets:
@@ -559,7 +559,7 @@ class SQLRepairEngine:
         parent = lit.parent
         if not isinstance(parent, (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.In, exp.Between)):
             return False
-        cols = [c for c in parent.find_all(exp.Column)]
+        cols = list(parent.find_all(exp.Column))
         if schema is None:
             return False
         for c in cols:
@@ -640,7 +640,7 @@ class SQLRepairEngine:
             n = len(sel.expressions)
             for o in order.expressions:
                 if isinstance(o.this, exp.Literal) and not o.this.is_string and int(float(o.this.this)) > n:
-                    for k, proj in enumerate(sel.expressions, 1):
+                    for proj in sel.expressions:
                         new = tree.copy()
                         target = next(x for x in new.find_all(exp.Ordered) if x.sql() == o.sql())
                         target.set("this", (proj.this if isinstance(proj, exp.Alias) else proj).copy())
